@@ -1,0 +1,9 @@
+.venv/
+data_cache/
+__pycache__/
+*.pyc
+out/
+.claude/
+.vercel/
+ui_backups/
+CLAUDE.md

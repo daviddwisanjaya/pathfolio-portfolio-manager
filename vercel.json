@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": "webapp/static",
+  "rewrites": [{ "source": "/api/:route", "destination": "/api/index?route=:route" }],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{.venv,.claude,data_cache,out,tests,profiles,webapp/static}/**"
+    }
+  }
+}

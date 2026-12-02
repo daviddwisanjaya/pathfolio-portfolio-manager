@@ -1,0 +1,9 @@
+# Runtime (also what Vercel installs). Keep the total under Vercel's 500 MB limit:
+# scs 3.3+ bundles a 160 MB library, and yfinance's stack is only needed to refresh data.
+numpy==2.4.6
+pandas==2.2.3
+scipy==1.17.1
+scikit-learn==1.9.1
+cvxpy==1.9.4
+clarabel==0.11.1
+scs==3.2.11

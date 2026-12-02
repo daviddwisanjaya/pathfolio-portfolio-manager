@@ -1,0 +1,16 @@
+{
+  "name": "Cautious retiree",
+  "age": 64,
+  "horizon_years": 8,
+  "initial_investment": 400000,
+  "monthly_contribution": 0,
+  "goal_amount": 420000,
+  "income_stability": "stable",
+  "emergency_fund_months": 12,
+  "share_of_net_worth": 0.6,
+  "drawdown_reaction": "sell_some",
+  "max_acceptable_loss": 0.12,
+  "self_rated_risk": 3,
+  "objective": "preserve",
+  "knowledge": "beginner"
+}

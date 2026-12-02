@@ -1,0 +1,14 @@
+{
+  "name": "Aggressive expert",
+  "age": 25,
+  "horizon_years": 35,
+  "initial_investment": 100000,
+  "monthly_contribution": 2000,
+  "goal_amount": 3000000,
+  "drawdown_reaction": "buy_more",
+  "max_acceptable_loss": 0.45,
+  "self_rated_risk": 9,
+  "share_of_net_worth": 0.4,
+  "objective": "max_growth",
+  "knowledge": "expert"
+}

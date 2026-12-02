@@ -1,0 +1,3 @@
+# Local use: adds live Yahoo Finance downloads
+-r requirements.txt
+yfinance>=0.2.50

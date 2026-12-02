@@ -1,0 +1,10 @@
+.venv
+.claude
+data_cache
+out
+tests
+profiles
+__pycache__
+CLAUDE.md
+requirements-dev.txt
+ui_backups

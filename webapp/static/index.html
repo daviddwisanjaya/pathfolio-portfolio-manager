@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathfolio · Stock and ETF portfolios for your goal</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231f5c45'/><path d='M9 23c0-8 14-5 14-13' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/><circle cx='9' cy='23' r='3' fill='white'/><circle cx='23' cy='9' r='3' fill='%231f5c45' stroke='white' stroke-width='2.5'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#/" aria-label="Pathfolio home">Pathfolio</a>
+  <nav class="nav-links" id="navLinks">
+    <a href="#how">How it works</a>
+    <a href="#trust">Why trust it</a>
+  </nav>
+  <div class="nav-right">
+    <a class="btn btn-ghost btn-sm hidden" id="navResume" href="#/plan">My plan</a>
+    <a class="btn btn-primary btn-sm" href="#/questions" id="navCta">Get started</a>
+  </div>
+</header>
+
+<!-- ========================================================= LANDING -->
+<main id="view-landing" class="view">
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>Three portfolios, and your odds of getting there</h1>
+      <p class="lead">Answer 20 questions about your goal. Pathfolio builds three stock and ETF portfolios and simulates 3,000 futures to show your chance of reaching it.</p>
+      <div class="hero-actions">
+        <a href="#/questions" class="btn btn-primary btn-lg" id="heroCta">Build my portfolio</a>
+        <a href="#how" class="btn btn-lg">How it works</a>
+      </div>
+    </div>
+
+    <!-- a real plan from the engine (profiles/demo_sample.json, goal $350k); drawn by landing.js -->
+    <figure class="sample" aria-label="Sample plan: 72% chance of reaching $350k in 25 years">
+      <div class="sample-top">
+        <span>Core + Quality Stocks</span><span class="muted">Sample plan</span>
+      </div>
+      <div class="sample-main">
+        <div class="goal-head">
+          <span class="chance-num lg good">72%</span>
+          <div><h4>chance of reaching $350k</h4><p class="muted">$40k today and $800 a month for 25 years</p></div>
+        </div>
+        <div class="chart-wrap" id="sampleFan"></div>
+      </div>
+      <div class="sample-foot" id="sampleFoot"></div>
+    </figure>
+  </section>
+
+  <section class="how" id="how">
+    <h2>Three steps to a plan you understand</h2>
+    <ol class="route">
+      <li><i class="stop"></i><h3>Answer 20 questions</h3><p>About your goal, timeline and comfort with risk. It takes about 3 minutes.</p></li>
+      <li><i class="stop"></i><h3>Pick from 3 portfolios</h3><p>Compare return, risk and your chance of success.</p></li>
+      <li><i class="stop end"></i><h3>Fine-tune your plan</h3><p>See what saving more or investing longer does.</p></li>
+    </ol>
+  </section>
+
+  <section class="trust" id="trust">
+    <div class="trust-grid">
+      <div>
+        <h2>Math you can check, with nothing to sell you</h2>
+        <dl class="facts">
+          <div><dt>Funds and stocks</dt><dd>150+</dd></div>
+          <div><dt>Futures simulated</dt><dd>3,000</dd></div>
+          <div><dt>Fees or sales pitch</dt><dd>$0</dd></div>
+        </dl>
+      </div>
+      <ul class="reasons">
+        <li><span data-icon="shield"></span>Never more risk than you can afford</li>
+        <li><span data-icon="scale"></span>Low-cost index funds as the benchmark</li>
+        <li><span data-icon="undo"></span>Try any change, undo in one click</li>
+        <li><span data-icon="sigma"></span>Transparent math, no AI guessing</li>
+      </ul>
+    </div>
+    <div class="final-cta">
+      <h2>See your three portfolios</h2>
+      <a href="#/questions" class="btn btn-primary btn-lg">Start the questions</a>
+    </div>
+  </section>
+  <footer class="foot">Educational planning tool, not financial advice. Projections are estimates, not guarantees.</footer>
+</main>
+
+<!-- ========================================================= QUESTIONNAIRE -->
+<main id="view-quiz" class="view hidden">
+  <div class="quiz">
+    <aside class="quiz-side">
+      <div class="side-progress">
+        <div class="sp-top"><span>Progress</span><b id="progText">0 / 20</b></div>
+        <div class="sp-bar"><i id="progBar"></i></div>
+      </div>
+      <ol class="stepper" id="stepper"></ol>
+    </aside>
+    <section class="quiz-main">
+      <div class="step-head">
+        <span class="kicker" id="stepKicker">Step 1 of 7</span>
+        <h1 id="stepTitle"></h1>
+      </div>
+      <div class="q-list" id="qList"></div>
+      <div class="step-nav">
+        <button class="btn btn-ghost" id="prevBtn"></button>
+        <span class="next-sub" id="nextSub"></span>
+        <button class="btn btn-primary" id="nextBtn" disabled><span id="nextMain">Continue</span><span data-icon="arrowRight"></span></button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ========================================================= LOADING -->
+<main id="view-loading" class="view hidden">
+  <div class="loading">
+    <h1>Building your portfolios</h1>
+    <p class="muted">About 20 to 30 seconds</p>
+    <ul class="load-steps" id="loadSteps">
+      <li>Measuring the risk that fits you</li>
+      <li>Building portfolios from 9 strategies</li>
+      <li>Stress-testing against past crashes</li>
+      <li>Simulating 3,000 possible futures</li>
+      <li>Checking your goal</li>
+    </ul>
+  </div>
+</main>
+
+<!-- ========================================================= OPTIONS (pick one) -->
+<main id="view-options" class="view hidden"><div class="page" id="optionsPage"></div></main>
+
+<!-- ========================================================= PLAN (details of the chosen portfolio) -->
+<main id="view-plan" class="view hidden"><div class="page" id="planPage"></div></main>
+
+<div class="toast hidden" id="toast" role="status"></div>
+<div class="modal hidden" id="modal"><div class="modal-card" id="modalCard" role="dialog" aria-modal="true"></div></div>
+<div class="drawer hidden" id="drawer"><div class="drawer-card" id="drawerCard"></div></div>
+<div class="busy hidden" id="busy"><div class="busy-card"><span class="spinner"></span><span id="busyText">Updating…</span></div></div>
+
+<script src="charts.js"></script>
+<script src="landing.js"></script>
+<script src="quiz.js"></script>
+<script src="dashboard.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

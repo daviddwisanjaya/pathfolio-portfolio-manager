@@ -1,0 +1,14 @@
+{
+  "name": "Growth investor working in tech",
+  "age": 28,
+  "horizon_years": 30,
+  "initial_investment": 50000,
+  "monthly_contribution": 1000,
+  "goal_amount": 1500000,
+  "drawdown_reaction": "hold",
+  "max_acceptable_loss": 0.3,
+  "self_rated_risk": 7,
+  "objective": "growth",
+  "knowledge": "intermediate",
+  "employment_sector": "technology"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Balanced beginner",
+  "age": 30,
+  "horizon_years": 25,
+  "initial_investment": 20000,
+  "monthly_contribution": 600,
+  "goal_amount": 500000,
+  "drawdown_reaction": "hold",
+  "max_acceptable_loss": 0.25,
+  "self_rated_risk": 5,
+  "objective": "balanced",
+  "knowledge": "beginner"
+}

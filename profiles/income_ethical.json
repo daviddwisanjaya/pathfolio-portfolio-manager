@@ -1,0 +1,17 @@
+{
+  "name": "Income investor with exclusions",
+  "age": 52,
+  "horizon_years": 12,
+  "initial_investment": 250000,
+  "monthly_contribution": 1000,
+  "drawdown_reaction": "hold",
+  "max_acceptable_loss": 0.18,
+  "self_rated_risk": 4,
+  "objective": "income",
+  "knowledge": "advanced",
+  "exclusions": [
+    "fossil_fuels",
+    "tobacco",
+    "weapons"
+  ]
+}
