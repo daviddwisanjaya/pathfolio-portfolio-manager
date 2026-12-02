@@ -6,7 +6,7 @@ A web app that turns a short questionnaire into three US stock/ETF portfolios yo
 
 ## Demo
 
-**Live:** _link added after the first Vercel deploy_
+**Live:** https://pathfolio-portfolio-manager.vercel.app/#/
 
 ---
 
