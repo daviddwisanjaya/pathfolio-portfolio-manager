@@ -1,6 +1,6 @@
 # Pathfolio Portfolio Manager
 
-A web app that turns a 19-question questionnaire into three stock and ETF portfolios built for one investor's goal. Simple enough for beginners, with the engine a portfolio manager would build underneath: Black-Litterman returns, constrained optimization, stress tests and Monte Carlo projections. No LLM anywhere in the engine.
+A web app that turns a 19-question questionnaire into three stock and ETF portfolios built for one investor's goal. Simple enough for beginners, with the engine a portfolio manager would build underneath: Black-Litterman returns, constrained optimization, stress tests and Monte Carlo projections.
 
 ## Demo
 
@@ -84,23 +84,6 @@ Canada and international names are US-listed only (no TSX-only shares: PFIC and 
 | Frontend | Vanilla JavaScript, no build step |
 | Hosting | Vercel (Python serverless) |
 
----
-
-## Test Profiles
-
-| Profile | Expected behavior |
-|---|---|
-| `profiles/demo_sample.json` | Balanced investor: Safer / Recommended / Growth menu, goal check with suggestions |
-| `profiles/cautious_retiree.json` | Lowest risk level (0.5, ~8% equity): no room for a safer side, so an alternative strategy fills that slot; growth option needs confirmation |
-| `profiles/aggressive_expert.json` | Risk ~9.2 (~89% equity): safer option at ~7.7, growth option at 10 needs confirmation |
-
-```bash
-.venv/Scripts/python -m portfolio_engine recommend --profile profiles/demo_sample.json
-.venv/Scripts/python tests/test_web_api.py                                  # web API end to end
-.venv/Scripts/python tests/sweep_test.py --n 300 --workers 6 --plan-n 24    # ~14 min, writes out/sweep_report.md
-```
-
-Latest sweep (432 profiles, 1,296 portfolios, 24 planning sessions): 0 crashes, 0 cliffs, 0 monotonicity violations, 0 recommended options breaking a limit.
 
 ---
 
@@ -132,16 +115,6 @@ pathfolio-portfolio-manager/
 ├── tests/                   # Web API test, sweep test, loop-convergence experiment
 ├── docs/                    # Methodology and deploy steps
 └── vercel.json
-```
-
----
-
-## Run Locally
-
-```bash
-python -m venv .venv
-.venv/Scripts/pip install -r requirements-dev.txt
-.venv/Scripts/python -m webapp        # http://127.0.0.1:8765
 ```
 
 ---
