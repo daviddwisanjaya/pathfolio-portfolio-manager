@@ -263,20 +263,20 @@ const Dash = (() => {
     return c.detail.replace(/ in today's dollars/g, "").replace(/\. Your finances.*$/, "");
   }
   function suggestionsCard(st) {
-    const cards = (st.suggestions || []).filter((c) => c.id !== "fix_limits");
+    // only cards the user can act on: an unavailable lever (e.g. more risk at the capacity limit) is just noise
+    const cards = (st.suggestions || []).filter((c) => c.id !== "fix_limits" && c.changes && Object.keys(c.changes).length);
     if (!cards.length) return "";
     const target = st.goal ? st.goal.target_chance : 0.7;
     const offTrack = st.goal && !st.goal.on_track;
     return `<section class="card">
       <div class="card-title"><h3>${offTrack ? "Ways to reach your goal" : "Ways to improve"}</h3></div>
       <div class="sugg-list">${cards.map((c) => {
-        const actionable = c.changes && Object.keys(c.changes).length;
         const known = c.chance_after !== null && c.chance_after !== undefined;
         return `<div class="sugg">
           <div>${c.recommended ? `<span class="tag">Best first step</span>` : c.extra_risk ? `<span class="tag risk">Adds risk</span>` : ""}
             <h4>${E(cardTitle(c))}</h4><p>${E(cardDetail(c))}</p></div>
           <span class="sugg-chance"${known ? ` style="color:${Fmt.chanceColor(c.chance_after, target)}"` : ""}>${known ? `${Fmt.pct(c.chance_after)} chance` : ""}</span>
-          ${actionable ? `<button class="btn btn-sm ${c.recommended ? "btn-primary" : ""}" data-card="${c.id}">Apply</button>` : `<span class="na">Not available</span>`}
+          <button class="btn btn-sm ${c.recommended ? "btn-primary" : ""}" data-card="${c.id}">Apply</button>
         </div>`;
       }).join("")}</div>
     </section>`;

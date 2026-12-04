@@ -27,15 +27,14 @@
 <main id="view-landing" class="view">
   <section class="hero">
     <div class="hero-copy">
-      <h1>Three portfolios, and your odds of getting there</h1>
-      <p class="lead">Answer 20 questions about your goal. Pathfolio builds three stock and ETF portfolios and simulates 3,000 futures to show your chance of reaching it.</p>
+      <h1>Invest in a portfolio made <em>just for you</em></h1>
+      <p class="lead">Answer 19 questions about your goal. Pathfolio builds three stock and ETF portfolios and simulates 3,000 futures to show your chance of reaching it.</p>
       <div class="hero-actions">
         <a href="#/questions" class="btn btn-primary btn-lg" id="heroCta">Build my portfolio</a>
-        <a href="#how" class="btn btn-lg">How it works</a>
       </div>
     </div>
 
-    <!-- illustration: coins piling into three growing stacks while a few swirl around; built by landing.js -->
+    <!-- illustration: coins piling into three growing stacks; built by landing.js -->
     <figure class="coins" aria-hidden="true">
       <div class="coins-scene" id="coinScene">
         <span class="coins-ground"></span>
@@ -44,32 +43,32 @@
   </section>
 
   <section class="how" id="how">
-    <h2>Three steps to a plan you understand</h2>
+    <h2 class="scroll-in">Three steps to a plan you understand</h2>
     <ol class="route">
-      <li><i class="stop"></i><h3>Answer 20 questions</h3><p>About your goal, timeline and comfort with risk. It takes about 3 minutes.</p></li>
-      <li><i class="stop"></i><h3>Pick from 3 portfolios</h3><p>Compare return, risk and your chance of success.</p></li>
-      <li><i class="stop end"></i><h3>Fine-tune your plan</h3><p>See what saving more or investing longer does.</p></li>
+      <li class="scroll-in" style="--d:1"><i class="stop"></i><h3>Answer 19 questions</h3><p>About your goal, timeline and comfort with risk. It takes about 3 minutes.</p></li>
+      <li class="scroll-in" style="--d:2"><i class="stop"></i><h3>Pick from 3 portfolios</h3><p>Compare return, risk and your chance of success.</p></li>
+      <li class="scroll-in" style="--d:3"><i class="stop end"></i><h3>Fine-tune your plan</h3><p>See what saving more or investing longer does.</p></li>
     </ol>
   </section>
 
   <section class="trust" id="trust">
     <div class="trust-grid">
       <div>
-        <h2>Math you can check, with nothing to sell you</h2>
-        <dl class="facts">
-          <div><dt>Funds and stocks</dt><dd>150+</dd></div>
+        <h2 class="scroll-in">Math you can check, with nothing to sell you</h2>
+        <dl class="facts scroll-in" style="--d:1">
+          <div><dt>Funds and stocks</dt><dd>500</dd></div>
           <div><dt>Futures simulated</dt><dd>3,000</dd></div>
           <div><dt>Fees or sales pitch</dt><dd>$0</dd></div>
         </dl>
       </div>
       <ul class="reasons">
-        <li><span data-icon="shield"></span>Never more risk than you can afford</li>
-        <li><span data-icon="scale"></span>Low-cost index funds as the benchmark</li>
-        <li><span data-icon="undo"></span>Try any change, undo in one click</li>
-        <li><span data-icon="sigma"></span>Transparent math, no AI guessing</li>
+        <li class="scroll-in" style="--d:1"><span data-icon="shield"></span>Never more risk than you can afford</li>
+        <li class="scroll-in" style="--d:2"><span data-icon="scale"></span>Low-cost index funds as the benchmark</li>
+        <li class="scroll-in" style="--d:3"><span data-icon="undo"></span>Try any change, undo in one click</li>
+        <li class="scroll-in" style="--d:4"><span data-icon="sigma"></span>Transparent math, no AI guessing</li>
       </ul>
     </div>
-    <div class="final-cta">
+    <div class="final-cta scroll-in">
       <h2>See your three portfolios</h2>
       <a href="#/questions" class="btn btn-primary btn-lg">Start the questions</a>
     </div>
@@ -82,7 +81,7 @@
   <div class="quiz">
     <aside class="quiz-side">
       <div class="side-progress">
-        <div class="sp-top"><span>Progress</span><b id="progText">0 / 20</b></div>
+        <div class="sp-top"><span>Progress</span><b id="progText">0 / 19</b></div>
         <div class="sp-bar"><i id="progBar"></i></div>
       </div>
       <ol class="stepper" id="stepper"></ol>

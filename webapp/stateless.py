@@ -20,7 +20,7 @@ from portfolio_engine.simulation import simulate
 from portfolio_engine.strategies import AFFINITY
 from portfolio_engine.universe import EXCLUSION_TAGS, SECTOR_LABELS, STOCK_SECTOR
 
-TOKEN_VERSION = 2     # 2: risk-graded menu (role, risk level, benchmark per option)
+TOKEN_VERSION = 3     # 2: risk-graded menu (role, risk level, benchmark per option); 3: share of savings + debt amount
 ROLES = set(ROLE_TEXT)
 MAX_RECS = 8          # cached recommendation sets (current risk level + the risk-step cards)
 MAX_OPTIONS = 5
@@ -29,7 +29,7 @@ MAX_OPTIONS = 5
 RANGES = {
     "age": (18, 100), "horizon_years": (1, 60), "initial_investment": (100, 1_000_000_000),
     "monthly_contribution": (0, 10_000_000), "goal_amount": (1, 100_000_000_000),
-    "emergency_fund_months": (0, 60), "share_of_net_worth": (0.05, 1.0), "max_acceptable_loss": (0.05, 0.5),
+    "share_of_savings": (0.05, 1.0), "high_interest_debt": (0, 10_000_000), "max_acceptable_loss": (0.05, 0.5),
     "self_rated_risk": (1, 10), "max_holdings": (3, 60), "accept_risk_score": (0.5, 10),
 }
 INTS = {"age", "horizon_years", "self_rated_risk", "max_holdings"}
@@ -42,7 +42,7 @@ CHOICES = {
 }
 LISTS = {"exclusions": set(EXCLUSION_TAGS), "exclude_sectors": set(SECTOR_LABELS),
          "preferred_sectors": set(SECTOR_LABELS), "exclude_tickers": set(STOCK_SECTOR)}
-BOOLS = {"goal_in_todays_dollars", "has_high_interest_debt", "etf_only", "fractional_shares"}
+BOOLS = {"goal_in_todays_dollars", "etf_only", "fractional_shares"}
 FIELDS = {f.name for f in fields(InvestorProfile)} - {"name"}
 
 
@@ -118,7 +118,7 @@ def _unpack(engine, packed: dict, prof: InvestorProfile, paths) -> dict:
         raise ValueError("Invalid plan data")
     options = []
     for i, o in enumerate(raw, 1):
-        if not isinstance(o, dict) or o.get("template") not in AFFINITY:
+        if not isinstance(o, dict) or not isinstance(o.get("template"), str) or o["template"] not in AFFINITY:
             raise ValueError("Invalid plan data")
         w = _weights(engine, o.get("weights"))
         a = analyze(w, engine.est, prof.initial_investment, prof.fractional_shares)

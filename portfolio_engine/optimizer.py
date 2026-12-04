@@ -31,7 +31,7 @@ from scipy.spatial.distance import squareform
 from .config import ASSUMPTIONS
 from .estimates import Estimates
 from .profile import ProfileParams
-from .universe import ETFS, etf_cap
+from .universe import ETFS, TILT_CATEGORIES, etf_cap
 
 warnings.filterwarnings("ignore", message="Solution may be inaccurate")
 
@@ -74,7 +74,7 @@ class PortfolioProblem:
         self.is_stock = (m["kind"] == "stock").astype(float)
         self.is_intl = m["asset_class"].isin(["Intl Developed Equity", "EM Equity"]).astype(float)
         self.is_em = (m["asset_class"] == "EM Equity").astype(float)
-        self.is_sector_etf = (m["category"] == "sector").astype(float)
+        self.is_sector_etf = m["category"].isin(TILT_CATEGORIES).astype(float)   # sector, industry, theme, country
         broad = ((m["category"] == "core") & (m["sleeve"] == "equity")) | m.index.isin(BROAD_US)
         self.is_core_eq = broad.astype(float)
         self.sec = est.sectors.loc[self.allowed]

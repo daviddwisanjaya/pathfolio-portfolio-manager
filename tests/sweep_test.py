@@ -54,8 +54,8 @@ def random_profile(rng: random.Random, i: int) -> InvestorProfile:
         initial_investment=round(initial, -2), monthly_contribution=rng.choice([0, 100, 300, 500, 1000, 2500, 5000]),
         goal_amount=None if rng.random() < 0.4 else round(initial * rng.uniform(1, 30), -3),
         income_stability=rng.choice(["stable", "variable", "unstable"]),
-        emergency_fund_months=rng.uniform(0, 24), share_of_net_worth=rng.uniform(0.02, 1.0),
-        has_high_interest_debt=rng.random() < 0.15,
+        share_of_savings=rng.uniform(0.05, 1.0),
+        high_interest_debt=rng.choice([0.0] * 6 + [rng.uniform(0, 60_000)]),
         drawdown_reaction=rng.choice(["sell_all", "sell_some", "hold", "buy_more"]),
         max_acceptable_loss=rng.uniform(0.03, 0.60), self_rated_risk=rng.randint(1, 10),
         objective=rng.choice(OBJECTIVES), knowledge=rng.choice(KNOWLEDGE),
@@ -75,9 +75,9 @@ def edge_profiles() -> list:
         b(name="edge: 1y horizon, max growth expert", horizon_years=1, objective="max_growth", knowledge="expert",
           drawdown_reaction="buy_more", max_acceptable_loss=0.6, self_rated_risk=10),
         b(name="edge: 45y, everything maxed", age=18, horizon_years=45, objective="max_growth", knowledge="expert",
-          drawdown_reaction="buy_more", max_acceptable_loss=0.6, self_rated_risk=10, share_of_net_worth=0.05),
+          drawdown_reaction="buy_more", max_acceptable_loss=0.6, self_rated_risk=10, share_of_savings=0.05),
         b(name="edge: everything minimum", age=85, horizon_years=1, income_stability="unstable",
-          emergency_fund_months=0, share_of_net_worth=1.0, has_high_interest_debt=True, drawdown_reaction="sell_all",
+          share_of_savings=1.0, high_interest_debt=1_000_000, drawdown_reaction="sell_all",
           max_acceptable_loss=0.03, self_rated_risk=1, objective="preserve"),
         b(name="edge: ETF-only + all exclusions + 3 holdings", etf_only=True, exclusions=list(EXCLUSION_TAGS),
           max_holdings=3, objective="balanced"),
@@ -103,7 +103,7 @@ def part_a():
     base_rng = random.Random(1)
     sweeps = {
         "horizon_years": np.arange(1, 45.01, 0.25), "age": np.arange(18, 85.01, 0.25),
-        "emergency_fund_months": np.arange(0, 24.01, 0.05), "share_of_net_worth": np.arange(0.02, 1.0001, 0.005),
+        "share_of_savings": np.arange(0.05, 1.0001, 0.005), "high_interest_debt": np.arange(0, 60_001, 100.0),
         "max_acceptable_loss": np.arange(0.03, 0.6001, 0.0025),
     }
     # A real cliff (discontinuity) does NOT shrink when the step is made 10x smaller; a steep
@@ -144,8 +144,8 @@ def part_b(n=20_000):
         "self_rated_risk +1": lambda p: replace(p, self_rated_risk=min(10, p.self_rated_risk + 1)),
         "max loss +5pp": lambda p: replace(p, max_acceptable_loss=p.max_acceptable_loss + 0.05),
         "horizon +5y": lambda p: replace(p, horizon_years=p.horizon_years + 5),
-        "emergency fund +3m": lambda p: replace(p, emergency_fund_months=p.emergency_fund_months + 3),
-        "debt paid off": lambda p: replace(p, has_high_interest_debt=False),
+        "smaller share of savings": lambda p: replace(p, share_of_savings=max(0.05, p.share_of_savings - 0.2)),
+        "debt paid off": lambda p: replace(p, high_interest_debt=0.0),
         "knowledge +1 level": lambda p: replace(p, knowledge=KNOWLEDGE[min(3, KNOWLEDGE.index(p.knowledge) + 1)]),
     }
     check = ["risk_score", "target_vol", "eq_max", "stock_cap", "max_cvar"]
@@ -198,10 +198,15 @@ def check_profile(prof: InvestorProfile) -> dict:
         v.append({"option": "-", "template": "-", "rule": "menu size", "detail": f"only {len(opts)} options"})
     if sum(o["recommended"] for o in opts) != 1:
         v.append({"option": "-", "template": "-", "rule": "recommended count", "detail": "not exactly one"})
-    if not any(o["template"] == "index_core" for o in opts):
-        v.append({"option": "-", "template": "-", "rule": "benchmark", "detail": "index core missing"})
+    if not all(o.get("benchmark") for o in opts):
+        v.append({"option": "-", "template": "-", "rule": "benchmark", "detail": "index benchmark line missing"})
     out["templates"] = [o["template"] for o in opts]
+    base_p = p
     for o in opts:
+        # side options (safer / growth) are built at their own risk level: check them against it
+        lvl = o.get("risk_level")
+        same = lvl is None or abs(lvl - base_p.risk_score) < 1e-9
+        p = base_p if same else compile_profile(replace(prof, accept_risk_score=float(lvl)))
         a = o["analysis"]
         w = a["weights"]
         if abs(w.sum() - 1) > 1e-6 or (w < -1e-9).any():
@@ -242,7 +247,7 @@ def check_profile(prof: InvestorProfile) -> dict:
             out["rec_warns"] = [c["check"] for c in o["suitability"] if c["level"] == "warn"]
             out["rec"] = {"template": o["template"], "vol": a["volatility"], "equity": a["equity_share"],
                           "stocks": a["stock_share"], "cvar": a["cvar95_1y"]}
-    out["risk_score"] = p.risk_score
+    out["risk_score"] = base_p.risk_score
     out["secs"] = time.time() - t0
     return out
 

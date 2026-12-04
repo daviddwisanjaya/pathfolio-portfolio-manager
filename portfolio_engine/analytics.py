@@ -68,7 +68,8 @@ def analyze(w: pd.Series, est: Estimates, amount: float, fractional: bool = True
     out["effective_holdings"] = float(1 / (w ** 2).sum())
     out["effective_bets"] = float(1 / (rc.clip(lower=0) ** 2).sum())
     out["diversification_ratio"] = float((w * vols).sum() / vol)
-    by_class = pd.DataFrame({"weight": w, "risk": rc, "cls": m["asset_class"].where(m["kind"] == "etf", "US Stocks")})
+    stock_cls = m["asset_class"].map({"US Equity": "US Stocks", "EM Equity": "EM Stocks"}).fillna("Intl Stocks")
+    by_class = pd.DataFrame({"weight": w, "risk": rc, "cls": m["asset_class"].where(m["kind"] == "etf", stock_cls)})
     out["asset_classes"] = by_class.groupby("cls")[["weight", "risk"]].sum().sort_values("weight", ascending=False)
 
     # ---- look-through sectors (share of total portfolio) vs benchmark scaled to equity share

@@ -1,5 +1,5 @@
 /* Landing hero illustration: pastel coins drop one by one into three stacks that grow like a
-   chart (short, taller, tallest), hold, then fade and start again. A few loose coins swirl around.
+   chart (short, taller, tallest), hold, then fade and start again.
    Every coin is stamped with the Pathfolio route mark (filled start, open destination). */
 const Landing = (() => {
   const CYCLE = 11000;              // ms for one fill -> hold -> fade loop
@@ -7,12 +7,6 @@ const Landing = (() => {
     { x: 21, n: 4, theme: "lilac" },
     { x: 50, n: 7, theme: "mint" },
     { x: 79, n: 10, theme: "peach" },
-  ];
-  const FLOATERS = [                // swirl: theme, size (cqw), orbit radius x/y (cqw), seconds, delay
-    { theme: "butter", size: 14, rx: 36, ry: 10, s: 11, d: 0 },
-    { theme: "glass", size: 12, rx: 42, ry: 13, s: 14, d: -5 },
-    { theme: "mint", size: 9, rx: 30, ry: 8, s: 9, d: -3 },
-    { theme: "lilac", size: 10, rx: 44, ry: 15, s: 17, d: -11 },
   ];
   const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 23c0-8 14-5 14-13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="9" cy="23" r="3.2" fill="currentColor"/><circle cx="23" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>`;
   let built = false;
@@ -27,10 +21,6 @@ const Landing = (() => {
     const html = [];
     STACKS.forEach((st, s) => {
       html.push(`<div class="stack" style="--x:${st.x}%;z-index:${10 + s}">${Array.from({ length: st.n }, (_, i) => slice(st.theme, i)).join("")}</div>`);
-    });
-    FLOATERS.forEach((f) => {
-      html.push(`<div class="floater" style="--rx:${f.rx}cqw;--ry:${f.ry}cqw;--t:${f.s}s;--d:${f.d}s">
-        <div class="floater-y"><div class="coin3d c-${f.theme}" style="--size:${f.size}cqw">${MARK}</div></div></div>`);
     });
     scene.insertAdjacentHTML("beforeend", html.join(""));
     animate(scene);
@@ -58,7 +48,23 @@ const Landing = (() => {
     });
   }
 
-  function init() { build(); }
+  /* Sections below the hero rise in as they scroll into view (once each). Without
+     IntersectionObserver, or with reduced motion, everything just stays visible. */
+  function reveal() {
+    if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const items = document.querySelectorAll("#view-landing .scroll-in");
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        e.target.classList.add("in");
+        io.unobserve(e.target);
+      });
+    }, { threshold: 0.15, rootMargin: "0px 0px -8% 0px" });
+    document.documentElement.classList.add("reveal-on");
+    items.forEach((el) => io.observe(el));
+  }
+
+  function init() { build(); reveal(); }
   function draw() { build(); }
   return { init, draw };
 })();

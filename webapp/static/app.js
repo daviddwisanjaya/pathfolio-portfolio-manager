@@ -2,7 +2,7 @@
 const App = (() => {
   const $ = (id) => document.getElementById(id);
   const PLAN = "pf_plan";
-  const TOKEN_VERSION = 2;      // must match webapp/stateless.py; older saved plans are rebuilt from the answers
+  const TOKEN_VERSION = 3;      // must match webapp/stateless.py; older saved plans are rebuilt from the answers
   const VIEWS = ["landing", "quiz", "loading", "options", "plan"];
   let loadTimer = null;
 
