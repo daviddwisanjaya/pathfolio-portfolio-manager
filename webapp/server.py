@@ -5,7 +5,7 @@
   GET  /api/status, /api/questionnaire
   POST /api/match    {text, kind}             typed industries / companies
   POST /api/plan     {answers}                questionnaire -> 3 options (slow: builds portfolios)
-  POST /api/choose   {token, option_id}
+  POST /api/choose   {token, option_id, confirmed}   confirmed=true needed for an option above your risk level
   POST /api/apply    {token, changes}
   POST /api/what_if  {token, changes}         instant estimate
 Every plan response carries a new `token`; the browser keeps it, so the server stores nothing.
@@ -329,7 +329,7 @@ def dispatch(method: str, route: str, body: dict) -> tuple[int, dict]:
             if route == "plan":
                 s = stateless.new_plan(eng, body.get("answers"))
             elif route == "choose":
-                s = stateless.choose(eng, body.get("token"), body.get("option_id"))
+                s = stateless.choose(eng, body.get("token"), body.get("option_id"), body.get("confirmed") is True)
             else:
                 s = stateless.apply(eng, body.get("token"), body.get("changes"))
             return 200, view(s)

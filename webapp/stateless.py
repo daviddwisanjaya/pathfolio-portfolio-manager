@@ -15,12 +15,13 @@ import pandas as pd
 from portfolio_engine.analytics import analyze
 from portfolio_engine.planning import CHECK_PATHS, SEARCH_PATHS, SEED, Assessor, PlanSession, chance_words, portfolio_key
 from portfolio_engine.profile import KNOWLEDGE, OBJECTIVES, InvestorProfile, compile_profile
-from portfolio_engine.recommender import DISCLAIMER, normalize_weights, suitability
+from portfolio_engine.recommender import DISCLAIMER, ROLE_TEXT, benchmark_summary, normalize_weights, suitability
 from portfolio_engine.simulation import simulate
 from portfolio_engine.strategies import AFFINITY
 from portfolio_engine.universe import EXCLUSION_TAGS, SECTOR_LABELS, STOCK_SECTOR
 
-TOKEN_VERSION = 1
+TOKEN_VERSION = 2     # 2: risk-graded menu (role, risk level, benchmark per option)
+ROLES = set(ROLE_TEXT)
 MAX_RECS = 8          # cached recommendation sets (current risk level + the risk-step cards)
 MAX_OPTIONS = 5
 
@@ -81,10 +82,14 @@ def make_profile(raw: dict) -> InvestorProfile:
 
 # ------------------------------------------------------------------ token <-> recommendation
 def _pack(rec: dict) -> dict:
-    return {"profile": rec["profile"], "options": [
+    wl = lambda w: [[t, float(x)] for t, x in w.items()]
+    return {"profile": rec["profile"], "lite": bool(rec.get("lite")), "goal_seek": rec.get("goal_seek"), "options": [
         {"name": o["name"], "template": o["template"], "description": o["description"],
          "match_score": o["match_score"], "within_limits": bool(o["within_limits"]),
-         "weights": [[t, float(w)] for t, w in o["analysis"]["weights"].items()]} for o in rec["options"]]}
+         "role": o.get("role"), "risk_level": o.get("risk_level"),
+         "needs_confirmation": bool(o.get("needs_confirmation")),
+         "benchmark": wl(o["benchmark"]["weights"]) if o.get("benchmark") else None,
+         "weights": wl(o["analysis"]["weights"])} for o in rec["options"]]}
 
 
 def _weights(engine, raw) -> pd.Series:
@@ -117,17 +122,28 @@ def _unpack(engine, packed: dict, prof: InvestorProfile, paths) -> dict:
             raise ValueError("Invalid plan data")
         w = _weights(engine, o.get("weights"))
         a = analyze(w, engine.est, prof.initial_investment, prof.fractional_shares)
+        role = o.get("role") if o.get("role") in ROLES else ("recommended" if i == 1 else "alternative")
+        lvl = o.get("risk_level")
+        lvl = float(lvl) if isinstance(lvl, (int, float)) and not isinstance(lvl, bool) and 0 <= lvl <= 10 else None
+        bench = o.get("benchmark")
+        # never trust the stored flag: the confirmation need is recomputed from the answers' own limits
+        needs = lvl is not None and lvl > params.risk_score + 0.01
+        if lvl is not None and lvl > params.capacity + 0.01:
+            raise ValueError("Invalid plan data")
         options.append({
             "id": i, "name": str(o.get("name", ""))[:80], "template": o["template"],
             "description": str(o.get("description", ""))[:400], "recommended": i == 1,
             "match_score": int(o.get("match_score") or 0), "within_limits": o.get("within_limits") is True,
+            "role": role, "risk_level": lvl, "needs_confirmation": needs,
+            "benchmark": benchmark_summary(_weights(engine, bench), engine.est, prof, paths) if bench else None,
             "analysis": a, "suitability": suitability(a, params, engine.est),
             "projection": simulate(w, engine.est, prof.initial_investment, prof.monthly_contribution,
                                    prof.horizon_years, prof.goal_real(), paths=paths)})
-    idx = next((o for o in options if o["template"] == "index_core"), None)
     for o in options:
-        o["why_for_you"] = engine._why(o, prof, params, idx)
+        o["why_for_you"] = engine._why(o, prof, params)
     return {
+        "lite": packed.get("lite") is True,
+        "goal_seek": packed.get("goal_seek") if isinstance(packed.get("goal_seek"), dict) else None,
         "profile": prof.to_dict(),
         "risk": {"capacity": round(params.capacity, 2), "tolerance": round(params.tolerance, 2),
                  "risk_score": round(params.risk_score, 2), "target_volatility": params.target_vol,
@@ -207,11 +223,16 @@ def new_plan(engine, answers) -> Plan:
     return Plan(engine, prof).show(prof, 1)
 
 
-def choose(engine, token, option_id) -> Plan:
+def choose(engine, token, option_id, confirmed: bool = False) -> Plan:
     prof, _, recs = _read(token)
     if isinstance(option_id, bool) or not isinstance(option_id, int):
         raise ValueError("Invalid option")
-    return Plan(engine, prof, recs).show(prof, option_id)
+    plan = Plan(engine, prof, recs)
+    opt = next((o for o in plan.assessor.recommend(prof)["options"] if o["id"] == option_id), None)
+    if opt is not None and opt.get("needs_confirmation") and not confirmed:
+        # key decision: risk above what the answers support only with an explicit OK (UI shows the dollar warning)
+        raise ValueError("This option takes more risk than your answers support. Please confirm to choose it.")
+    return plan.show(prof, option_id)
 
 
 def apply(engine, token, changes) -> Plan:

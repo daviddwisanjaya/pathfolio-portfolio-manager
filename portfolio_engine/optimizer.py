@@ -57,8 +57,9 @@ class OptSpec:
 
 
 class PortfolioProblem:
-    def __init__(self, est: Estimates, params: ProfileParams, allowed: list):
+    def __init__(self, est: Estimates, params: ProfileParams, allowed: list, resamples: int | None = None):
         self.est, self.p = est, params
+        self.resamples = resamples or ASSUMPTIONS.resamples
         self.allowed = [t for t in allowed if t in est.tickers]
         m = est.meta.loc[self.allowed]
         self.meta = m
@@ -317,7 +318,7 @@ class PortfolioProblem:
         if base is None:
             return None
         draws.append(base.reindex(sup).fillna(0))
-        for _ in range(ASSUMPTIONS.resamples - 1):
+        for _ in range(self.resamples - 1):
             mu_s = pd.Series(self.mu[sup].values + Lu @ rng.standard_normal(len(sup)), index=sup)
             ws = self.solve(spec, sup, mu_override=mu_s)
             if ws is not None:

@@ -71,17 +71,49 @@ const Dash = (() => {
         <div class="actions"><button class="btn btn-sm" id="oAnswers">${Icon("edit")}Edit answers</button></div>
       </div>
       ${riskBar(st)}
-      <div class="options" style="grid-template-columns:${st.options.map((o) => (o.recommended ? "minmax(0,1.2fr)" : "minmax(0,1fr)")).join(" ")}">${st.options.map(optionCard).join("")}</div>
+      ${seekNote(st)}
+      <div class="options" style="grid-template-columns:${menuOrder(st.options).map((o) => (o.recommended ? "minmax(0,1.2fr)" : "minmax(0,1fr)")).join(" ")}">${menuOrder(st.options).map(optionCard).join("")}</div>
       <p class="disclaimer">Estimates, not guarantees. Not financial advice.</p>`;
     $("oAnswers").onclick = () => (location.hash = "#/questions");
     document.querySelectorAll("[data-choose]").forEach((b) => (b.onclick = () => choose(+b.dataset.choose)));
   }
 
+  /* Shown left to right by risk: Safer, Recommended, More growth; other strategies after. */
+  const ROLE_ORDER = { safer: 0, recommended: 1, growth: 2, alternative: 3 };
+  const menuOrder = (opts) => [...opts].sort((a, b) =>
+    (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || (a.risk_level ?? 0) - (b.risk_level ?? 0));
+
+  /* One line on what the goal search did, only when it changed something. */
+  function seekNote(st) {
+    const s = st.goal_seek;
+    if (!s || !V.profile.goal_amount) return "";
+    if (s.status === "met" || s.status === "met_at_floor") {
+      return s.level < s.allowed - 0.05
+        ? `<p class="seek-note">${Icon("shield")}<span>Your goal doesn't need all the risk you could take, so the recommended portfolio uses risk level <b>${s.level.toFixed(1)}</b> instead of ${s.allowed.toFixed(1)}.</span></p>` : "";
+    }
+    if (s.status === "not_reachable") {
+      return `<p class="seek-note">${Icon("alert")}<span>Even at your full risk level the goal is a stretch. Your plan page shows what would close the gap.</span></p>`;
+    }
+    return "";
+  }
+
   async function choose(id) {
     const o = V.state.options.find((x) => x.id === id);
     if (o && o.selected) { location.hash = "#/plan"; return; }
-    const v = await run("choose", { option_id: id }, "Opening your plan…");
+    if (o && o.needs_confirmation && !(await confirmRisk(o))) return;
+    const v = await run("choose", { option_id: id, confirmed: !!(o && o.needs_confirmation) }, "Opening your plan…");
     if (v && v.state) location.hash = "#/plan";
+  }
+
+  /* Key decision: more risk than the answers support only with an explicit OK and the dollar cost. */
+  function confirmRisk(o) {
+    const amt = V.profile.initial_investment, loss = o.bad_year_loss * amt;
+    return new Promise((resolve) => {
+      App.modal(`<h3>This takes more risk than your answers support</h3>
+        <p>Risk level <b>${o.risk_level.toFixed(1)}</b> instead of ${V.state.risk.risk_score.toFixed(1)}. Your finances can handle it, but in a bad year (1 in 20) this portfolio could lose about <b>${Fmt.money(loss)}</b> (${Fmt.pct(o.bad_year_loss)}).</p>
+        <div class="modal-actions"><button class="btn" data-x="no">Keep my level</button><button class="btn btn-primary" data-x="yes">I understand a bad year could cost about ${Fmt.money(loss)}</button></div>`,
+        (card) => card.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { App.closeModal(); resolve(b.dataset.x === "yes"); })));
+    });
   }
 
   function riskBar(st) {
@@ -98,9 +130,15 @@ const Dash = (() => {
     const g = goalOf();
     const amt = V.profile.initial_investment;
     const badges = [];
-    if (o.recommended) badges.push(`<span class="badge rec">Best fit for you</span>`);
-    if (d.template === "index_core") badges.push(`<span class="badge bench">Simple index funds</span>`);
-    if (!o.within_limits) badges.push(`<span class="badge warn">${Icon("alert")}Above your loss limit</span>`);
+    const ROLE = { recommended: "Recommended", safer: "Safer", growth: "More growth", alternative: "Different approach" };
+    badges.push(`<span class="badge ${o.recommended ? "rec" : "role"}">${ROLE[o.role] || (o.recommended ? "Recommended" : "Option")}</span>`);
+    if (o.risk_level != null) badges.push(`<span class="badge lvl">Risk ${o.risk_level.toFixed(1)}</span>`);
+    if (o.needs_confirmation) badges.push(`<span class="badge warn">${Icon("alert")}Needs your OK</span>`);
+    else if (!o.within_limits) badges.push(`<span class="badge warn">${Icon("alert")}Above your loss limit</span>`);
+    const b = o.benchmark;
+    const bench = d.template === "index_core"
+      ? `<p class="bench-line">${Icon("scale")}Simple low-cost index funds</p>`
+      : b ? `<p class="bench-line">${Icon("scale")}vs simple index funds at this risk: <b>${(o.expected_return - b.expected_return >= 0 ? "+" : "") + Fmt.pct(o.expected_return - b.expected_return, 1)}</b> a year${g && b.prob_goal != null ? `, chance ${Fmt.pct(b.prob_goal)}` : ""}</p>` : "";
     const headline = g
       ? `<div class="opt-chance">${chanceText(o.chance, g.target_chance)}<div><b>chance of reaching ${Fmt.money(V.profile.goal_amount)}</b><span>Typical result ${Fmt.money(o.median_end_today)}</span></div></div>`
       : `<div class="opt-chance"><span class="chance-num">${Fmt.money(o.median_end_today)}</span><div><b>typical value</b><span>in ${V.profile.horizon_years} years</span></div></div>`;
@@ -110,6 +148,7 @@ const Dash = (() => {
       ${headline}
       ${mixBlock(d.asset_mix)}
       ${numbers([["Expected return", `${Fmt.pct(o.expected_return, 1)} a year`], ["Bad year (1 in 20)", Fmt.money(-o.bad_year_loss * amt)]])}
+      ${bench}
       <button class="btn ${o.recommended ? "btn-primary" : ""}" data-choose="${o.id}">Choose this portfolio</button>
     </article>`;
   }

@@ -86,8 +86,10 @@ def cvar95(returns: pd.Series) -> float:
 
 
 class StrategyBuilder:
-    def __init__(self, est: Estimates, profile: InvestorProfile, params: ProfileParams):
+    def __init__(self, est: Estimates, profile: InvestorProfile, params: ProfileParams,
+                 resamples: int | None = None):
         self.est, self.prof, self.p = est, profile, params
+        self.resamples = resamples          # None = full resampling (fewer inside the goal search)
         m = est.meta
         excl_sec = params.excluded_sectors
         self.etfs = [t for t in est.tickers if m.at[t, "kind"] == "etf" and t in ETFS
@@ -123,7 +125,7 @@ class StrategyBuilder:
         return pd.Series(ic * vol * z.values, index=stocks)
 
     def problem(self, allowed) -> PortfolioProblem:
-        return PortfolioProblem(self.est, self.p, allowed)
+        return PortfolioProblem(self.est, self.p, allowed, resamples=self.resamples)
 
     def vol_targets(self, n=3):
         lo, hi = self.p.vol_band
@@ -183,9 +185,11 @@ class StrategyBuilder:
             out.append("conviction_growth")
         return out
 
-    def build(self) -> list[Candidate]:
+    def build(self, only: set | None = None) -> list[Candidate]:
         cands = []
         for key in self.eligible():
+            if only is not None and key not in only:
+                continue
             fn = getattr(self, f"_t_{key}")
             try:
                 for w, vt in fn():

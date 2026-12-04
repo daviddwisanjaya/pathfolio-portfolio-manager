@@ -35,19 +35,11 @@
       </div>
     </div>
 
-    <!-- a real plan from the engine (profiles/demo_sample.json, goal $350k); drawn by landing.js -->
-    <figure class="sample" aria-label="Sample plan: 72% chance of reaching $350k in 25 years">
-      <div class="sample-top">
-        <span>Core + Quality Stocks</span><span class="muted">Sample plan</span>
+    <!-- illustration: coins piling into three growing stacks while a few swirl around; built by landing.js -->
+    <figure class="coins" aria-hidden="true">
+      <div class="coins-scene" id="coinScene">
+        <span class="coins-ground"></span>
       </div>
-      <div class="sample-main">
-        <div class="goal-head">
-          <span class="chance-num lg good">72%</span>
-          <div><h4>chance of reaching $350k</h4><p class="muted">$40k today and $800 a month for 25 years</p></div>
-        </div>
-        <div class="chart-wrap" id="sampleFan"></div>
-      </div>
-      <div class="sample-foot" id="sampleFoot"></div>
     </figure>
   </section>
 
@@ -113,13 +105,13 @@
 <!-- ========================================================= LOADING -->
 <main id="view-loading" class="view hidden">
   <div class="loading">
-    <h1>Building your portfolios</h1>
-    <p class="muted">About 20 to 30 seconds</p>
+    <h1 id="loadTitle" class="load-title">Building your portfolios</h1>
+    <p class="muted" id="loadSub">About 20 to 30 seconds</p>
     <ul class="load-steps" id="loadSteps">
       <li>Measuring the risk that fits you</li>
-      <li>Building portfolios from 9 strategies</li>
-      <li>Stress-testing against past crashes</li>
-      <li>Simulating 3,000 possible futures</li>
+      <li>Finding how much risk your goal really needs</li>
+      <li>Building safer, recommended and growth options</li>
+      <li>Simulating thousands of possible futures</li>
       <li>Checking your goal</li>
     </ul>
   </div>

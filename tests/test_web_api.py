@@ -79,6 +79,28 @@ check("choose", code == 200, f"{dt:.1f}s")
 s.choose(2)
 same("choose", v2, s)
 
+# ---- risk-graded menu
+roles = {o["role"]: o for o in v["state"]["options"]}
+check("menu: recommended first, one per role", v["state"]["options"][0]["role"] == "recommended"
+      and len(roles) == len(v["state"]["options"]), str([o["role"] for o in v["state"]["options"]]))
+check("menu: every option has an index benchmark", all(o["benchmark"] for o in v["state"]["options"]))
+rec_lvl = roles["recommended"]["risk_level"]
+check("menu: risk levels ordered safer < recommended < growth",
+      all(roles[a]["risk_level"] < roles[b]["risk_level"] for a, b in (("safer", "recommended"), ("recommended", "growth"))
+          if a in roles and b in roles))
+check("menu: recommended within limits", roles["recommended"]["within_limits"])
+check("goal seek reported", v["state"]["goal_seek"] is not None, str(v["state"]["goal_seek"]))
+hot = next((o for o in v["state"]["options"] if o["needs_confirmation"]), None)
+if hot:
+    code, x, _ = call("choose", {"token": v["token"], "option_id": hot["id"]})
+    check("above-level option needs confirmation", code == 400, str(x)[:80])
+    code, x, _ = call("choose", {"token": v["token"], "option_id": hot["id"], "confirmed": True})
+    check("above-level option with confirmation", code == 200 and x["token"]["option"] == hot["id"])
+t = copy.deepcopy(v["token"])
+t["recs"][0]["options"][0]["risk_level"] = 10
+code, x, _ = call("choose", {"token": t, "option_id": 1})
+check("rejected token: risk level above capacity", code == 400, str(x)[:80])   # demo capacity is below 10
+
 code, w, dt = call("what_if", {"token": v2["token"], "changes": {"monthly_contribution": 1500}})
 check("what_if", code == 200 and close(w["chance"], s.what_if(monthly_contribution=1500)["chance"]), f"{dt:.2f}s")
 
