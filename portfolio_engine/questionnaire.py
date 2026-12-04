@@ -41,15 +41,14 @@ QUESTIONS = [
      "options": [("stable", "Stable (salary, pension)"), ("variable", "Variable (commission, freelance)"),
                  ("unstable", "Unstable or currently none")],
      "why": "Unstable income makes it more likely you'll need to sell during a downturn."},
-    {"section": "Your financial safety net (risk capacity)", "field": "emergency_fund_months", "type": "number",
-     "text": "How many months of expenses do you have in cash savings, outside this investment?",
-     "why": "Without a buffer, a job loss can force you to sell at the worst time."},
-    {"section": "Your financial safety net (risk capacity)", "field": "share_of_net_worth", "type": "percent",
-     "text": "Roughly what share of your total wealth is this investment?",
-     "why": "The more of your wealth is at stake, the less risk you can afford."},
-    {"section": "Your financial safety net (risk capacity)", "field": "has_high_interest_debt", "type": "yesno",
-     "text": "Do you carry high-interest debt (e.g. credit cards)?",
-     "why": "Paying off ~20% interest beats any expected investment return."},
+    {"section": "Your financial safety net (risk capacity)", "field": "share_of_savings", "type": "percent",
+     "text": "Of all your savings (cash, investments, retirement accounts; not your home), how much is this money?",
+     "why": "Whatever you keep outside this portfolio is your buffer: the less there is, the more a crash could "
+            "force you to sell at the worst time."},
+    {"section": "Your financial safety net (risk capacity)", "field": "high_interest_debt", "type": "money",
+     "text": "How much credit-card or other high-interest debt do you have? (0 if none)",
+     "why": "Paying off ~20% interest beats any expected investment return; the more debt relative to what "
+            "you invest, the less risk you can afford."},
 
     # ---------------------------------------------------------------- 3. Risk tolerance
     {"section": "How you handle losses (risk tolerance)", "field": "drawdown_reaction", "type": "choice",

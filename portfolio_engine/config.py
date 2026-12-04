@@ -71,6 +71,18 @@ class Assumptions:
     stock_candidates: int = 40           # stocks passed to the optimiser after screening
     max_stocks_per_sector_candidates: int = 7
 
+    # --- Goal-seeking menu --------------------------------------------------------------------
+    # The recommended option uses the LOWEST risk level (between allowed - range and allowed) that
+    # still reaches the goal with the priority's confidence, found by bisection. 3 loops leave a
+    # 0.24-level window; see tests/loop_convergence.py and out/loop_convergence.md for the evidence.
+    goal_seek_loops: int = 3
+    goal_seek_range: float = 2.0         # risk levels searched below the allowed level
+    # Search steps use the SAME optimiser settings as the final build (fewer resamples gave riskier
+    # portfolios than the final one, so the search overstated the chance: 70% found vs 60% delivered).
+    # The level found is reused as the final build, so only the Monte Carlo is cheaper in the search.
+    search_paths: int = 1000             # Monte Carlo paths per search step
+    menu_risk_step: float = 1.5          # "Safer" / "Growth" options sit this many levels away
+
 
 ASSUMPTIONS = Assumptions()
 

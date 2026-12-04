@@ -2,6 +2,7 @@
 const App = (() => {
   const $ = (id) => document.getElementById(id);
   const PLAN = "pf_plan";
+  const TOKEN_VERSION = 3;      // must match webapp/stateless.py; older saved plans are rebuilt from the answers
   const VIEWS = ["landing", "quiz", "loading", "options", "plan"];
   let loadTimer = null;
 
@@ -21,7 +22,17 @@ const App = (() => {
   $("modal").addEventListener("click", (e) => e.target.id === "modal" && closeModal());
   $("drawer").addEventListener("click", (e) => e.target.id === "drawer" && closeDrawer());
   addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeDrawer(); } });
-  const busy = (txt) => { $("busyText").textContent = txt || ""; $("busy").classList.toggle("hidden", !txt); };
+  /* Busy overlay: after a few seconds the text moves on, so a longer update doesn't look stuck. */
+  const BUSY_MORE = ["Almost there…", "Making sure it all adds up…", "Just a moment more…"];
+  let busyTimer = null;
+  const busy = (txt) => {
+    clearInterval(busyTimer);
+    $("busyText").textContent = txt || "";
+    $("busy").classList.toggle("hidden", !txt);
+    if (!txt) return;
+    let k = 0;
+    busyTimer = setInterval(() => { $("busyText").textContent = BUSY_MORE[Math.min(k++, BUSY_MORE.length - 1)]; }, 3500);
+  };
   const fillIcons = (root = document) => root.querySelectorAll("[data-icon]").forEach((el) => (el.innerHTML = Icon(el.dataset.icon)));
 
   async function http(method, url, body) {
@@ -37,7 +48,7 @@ const App = (() => {
     try { v ? localStorage.setItem(PLAN, JSON.stringify(v)) : localStorage.removeItem(PLAN); } catch { /* storage full or blocked */ }
   }
   function loadPlan() {
-    try { const v = JSON.parse(localStorage.getItem(PLAN) || "null"); return v && v.token && v.token.v === 1 ? v : null; }
+    try { const v = JSON.parse(localStorage.getItem(PLAN) || "null"); return v && v.token && v.token.v === TOKEN_VERSION ? v : null; }
     catch { return null; }
   }
 
@@ -61,15 +72,41 @@ const App = (() => {
   }
 
   // ------------------------------------------------------------------ build from answers
+  /* Something to read while the engine works (~15-30s). Plain lines, no countdown promises:
+     after the list runs out the last few repeat. */
+  const LOAD_LINES = [
+    ["Building your portfolios", "About 20 to 30 seconds"],
+    ["Crunching the numbers", "Thousands of possible futures, one at a time"],
+    ["You're almost there", "Lining up a safer, a recommended and a growth option"],
+    ["Making sure you'll like it", "Checking each option against your limits"],
+    ["Double-checking the math", "Then checking it once more, just because"],
+    ["Good things take a few seconds", "Compounding takes years, this takes seconds"],
+    ["Just a few more seconds", "Putting the finishing touches on your plan"],
+    ["Still on it", "Worth the wait, we promise"],
+  ];
+  function setLoadLine(k) {
+    const n = LOAD_LINES.length, idx = k < n ? k : n - 3 + ((k - n) % 3);
+    const [title, sub] = LOAD_LINES[idx];
+    const t = $("loadTitle"), s = $("loadSub");
+    if (t.textContent === title) return;
+    t.classList.add("swap"); s.classList.add("swap");
+    setTimeout(() => { t.textContent = title; s.textContent = sub; t.classList.remove("swap"); s.classList.remove("swap"); }, 220);
+  }
+
   async function build(answers) {
     show("loading");
     const steps = [...document.querySelectorAll("#loadSteps li")];
     document.querySelector(".load-error")?.remove();
-    let i = 0;
+    let i = 0, tick = 0;
     const adv = () => { steps.forEach((li, k) => (li.className = k < i ? "done" : k === i ? "active" : "")); i = Math.min(i + 1, steps.length - 1); };
     adv();
+    setLoadLine(0);
     clearInterval(loadTimer);
-    loadTimer = setInterval(adv, 4800);
+    loadTimer = setInterval(() => {
+      tick++;
+      if (tick % 2 === 0) adv();          // real steps every ~4.4s
+      if (tick % 2 === 1) setLoadLine((tick + 1) / 2);   // headline changes in between
+    }, 2200);
     try {
       const v = await http("POST", "/api/plan", { answers });
       Dash.clearUndo();

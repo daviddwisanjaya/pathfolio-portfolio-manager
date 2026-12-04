@@ -146,7 +146,7 @@ const Quiz = (() => {
     el.dataset.f = q.field;
     el.innerHTML = `<div class="q-head"><span class="q-num-slot"></span>
         <div class="q-text">${E(q.text)}</div><span class="q-lock hidden">${Icon("lock")}</span></div>
-      <div class="q-body"></div>`;
+      ${q.hints && q.hints.hint ? `<p class="q-hint">${E(q.hints.hint)}</p>` : ""}<div class="q-body"></div>`;
     const body = el.querySelector(".q-body");
     const h = q.hints || {};
     const t = q.type;

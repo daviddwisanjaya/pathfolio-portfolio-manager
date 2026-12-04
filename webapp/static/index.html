@@ -27,57 +27,48 @@
 <main id="view-landing" class="view">
   <section class="hero">
     <div class="hero-copy">
-      <h1>Three portfolios, and your odds of getting there</h1>
-      <p class="lead">Answer 20 questions about your goal. Pathfolio builds three stock and ETF portfolios and simulates 3,000 futures to show your chance of reaching it.</p>
+      <h1>Invest in a portfolio made <em>just for you</em></h1>
+      <p class="lead">Answer 19 questions about your goal. Pathfolio builds three stock and ETF portfolios and simulates 3,000 futures to show your chance of reaching it.</p>
       <div class="hero-actions">
         <a href="#/questions" class="btn btn-primary btn-lg" id="heroCta">Build my portfolio</a>
-        <a href="#how" class="btn btn-lg">How it works</a>
       </div>
     </div>
 
-    <!-- a real plan from the engine (profiles/demo_sample.json, goal $350k); drawn by landing.js -->
-    <figure class="sample" aria-label="Sample plan: 72% chance of reaching $350k in 25 years">
-      <div class="sample-top">
-        <span>Core + Quality Stocks</span><span class="muted">Sample plan</span>
+    <!-- illustration: coins piling into three growing stacks; built by landing.js -->
+    <figure class="coins" aria-hidden="true">
+      <div class="coins-scene" id="coinScene">
+        <span class="coins-ground"></span>
       </div>
-      <div class="sample-main">
-        <div class="goal-head">
-          <span class="chance-num lg good">72%</span>
-          <div><h4>chance of reaching $350k</h4><p class="muted">$40k today and $800 a month for 25 years</p></div>
-        </div>
-        <div class="chart-wrap" id="sampleFan"></div>
-      </div>
-      <div class="sample-foot" id="sampleFoot"></div>
     </figure>
   </section>
 
   <section class="how" id="how">
-    <h2>Three steps to a plan you understand</h2>
+    <h2 class="scroll-in">Three steps to a plan you understand</h2>
     <ol class="route">
-      <li><i class="stop"></i><h3>Answer 20 questions</h3><p>About your goal, timeline and comfort with risk. It takes about 3 minutes.</p></li>
-      <li><i class="stop"></i><h3>Pick from 3 portfolios</h3><p>Compare return, risk and your chance of success.</p></li>
-      <li><i class="stop end"></i><h3>Fine-tune your plan</h3><p>See what saving more or investing longer does.</p></li>
+      <li class="scroll-in" style="--d:1"><i class="stop"></i><h3>Answer 19 questions</h3><p>About your goal, timeline and comfort with risk. It takes about 3 minutes.</p></li>
+      <li class="scroll-in" style="--d:2"><i class="stop"></i><h3>Pick from 3 portfolios</h3><p>Compare return, risk and your chance of success.</p></li>
+      <li class="scroll-in" style="--d:3"><i class="stop end"></i><h3>Fine-tune your plan</h3><p>See what saving more or investing longer does.</p></li>
     </ol>
   </section>
 
   <section class="trust" id="trust">
     <div class="trust-grid">
       <div>
-        <h2>Math you can check, with nothing to sell you</h2>
-        <dl class="facts">
-          <div><dt>Funds and stocks</dt><dd>150+</dd></div>
+        <h2 class="scroll-in">Math you can check, with nothing to sell you</h2>
+        <dl class="facts scroll-in" style="--d:1">
+          <div><dt>Funds and stocks</dt><dd>500</dd></div>
           <div><dt>Futures simulated</dt><dd>3,000</dd></div>
           <div><dt>Fees or sales pitch</dt><dd>$0</dd></div>
         </dl>
       </div>
       <ul class="reasons">
-        <li><span data-icon="shield"></span>Never more risk than you can afford</li>
-        <li><span data-icon="scale"></span>Low-cost index funds as the benchmark</li>
-        <li><span data-icon="undo"></span>Try any change, undo in one click</li>
-        <li><span data-icon="sigma"></span>Transparent math, no AI guessing</li>
+        <li class="scroll-in" style="--d:1"><span data-icon="shield"></span>Never more risk than you can afford</li>
+        <li class="scroll-in" style="--d:2"><span data-icon="scale"></span>Low-cost index funds as the benchmark</li>
+        <li class="scroll-in" style="--d:3"><span data-icon="undo"></span>Try any change, undo in one click</li>
+        <li class="scroll-in" style="--d:4"><span data-icon="sigma"></span>Transparent math, no AI guessing</li>
       </ul>
     </div>
-    <div class="final-cta">
+    <div class="final-cta scroll-in">
       <h2>See your three portfolios</h2>
       <a href="#/questions" class="btn btn-primary btn-lg">Start the questions</a>
     </div>
@@ -90,7 +81,7 @@
   <div class="quiz">
     <aside class="quiz-side">
       <div class="side-progress">
-        <div class="sp-top"><span>Progress</span><b id="progText">0 / 20</b></div>
+        <div class="sp-top"><span>Progress</span><b id="progText">0 / 19</b></div>
         <div class="sp-bar"><i id="progBar"></i></div>
       </div>
       <ol class="stepper" id="stepper"></ol>
@@ -113,13 +104,13 @@
 <!-- ========================================================= LOADING -->
 <main id="view-loading" class="view hidden">
   <div class="loading">
-    <h1>Building your portfolios</h1>
-    <p class="muted">About 20 to 30 seconds</p>
+    <h1 id="loadTitle" class="load-title">Building your portfolios</h1>
+    <p class="muted" id="loadSub">About 20 to 30 seconds</p>
     <ul class="load-steps" id="loadSteps">
       <li>Measuring the risk that fits you</li>
-      <li>Building portfolios from 9 strategies</li>
-      <li>Stress-testing against past crashes</li>
-      <li>Simulating 3,000 possible futures</li>
+      <li>Finding how much risk your goal really needs</li>
+      <li>Building safer, recommended and growth options</li>
+      <li>Simulating thousands of possible futures</li>
       <li>Checking your goal</li>
     </ul>
   </div>

@@ -22,7 +22,7 @@ from sklearn.covariance import LedoitWolf
 from .config import (ASSUMPTIONS, ESTIMATION_START, FACTOR_PROXIES, PERIODS_PER_YEAR,
                      REFERENCE_PORTFOLIO, TREASURY_TICKERS)
 from .data import MarketData, weekly_returns
-from .universe import ETFS, SECTORS, STOCK_SECTOR, all_tickers
+from .universe import ETFS, SECTORS, STOCK_REGION, STOCK_SECTOR, all_tickers
 
 N = PERIODS_PER_YEAR
 
@@ -141,7 +141,10 @@ def build_estimates(md: MarketData | None = None, extra: list | None = None, ver
                                 sector=None, role=f"User-selected fund ({aclass})")
         else:
             f = fundamentals.get(t, {})
-            meta_rows[t] = dict(name=f.get("name") or t, kind="stock", asset_class="US Equity", sleeve="equity",
+            # region drives the international / EM limits; Canada counts as international developed
+            region = STOCK_REGION.get(t, "us")
+            aclass = {"us": "US Equity", "em": "EM Equity"}.get(region, "Intl Developed Equity")
+            meta_rows[t] = dict(name=f.get("name") or t, kind="stock", asset_class=aclass, sleeve="equity",
                                 category="stock", expense=0.0, yld=f.get("dividend_yield") or 0.0,
                                 sector=f.get("sector") or STOCK_SECTOR.get(t), role="Individual stock")
     meta = pd.DataFrame(meta_rows).T

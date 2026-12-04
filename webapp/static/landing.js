@@ -1,26 +1,70 @@
-/* Landing hero: a finished plan, drawn with the same chart as the real plan page.
-   Numbers are engine output for profiles/demo_sample.json (option "Core + Quality Stocks", goal $350k). */
+/* Landing hero illustration: pastel coins drop one by one into three stacks that grow like a
+   chart (short, taller, tallest), hold, then fade and start again.
+   Every coin is stamped with the Pathfolio route mark (filled start, open destination). */
 const Landing = (() => {
-  const ROWS = { 1: [46000, 51900, 56800, 48400], 3: [62200, 75900, 89000, 63900], 5: [79400, 101100, 124100, 77800],
-    7: [97300, 127500, 162000, 90200], 10: [124000, 169700, 226400, 106200], 12: [143300, 200500, 274900, 115400],
-    15: [172000, 249700, 357800, 127000], 17: [191100, 285800, 419300, 133500], 20: [222600, 344300, 525700, 141600],
-    22: [244800, 385800, 606600, 145900], 25: [277000, 454900, 746700, 151000] };
-  const BY_YEAR = Object.fromEntries(Object.entries(ROWS).map(([y, [bad, typical, good, contributed]]) => [y, { bad, typical, good, contributed }]));
-  const HOLDINGS = [   // ticker, name, weight, logo file
-    ["VEA", "Developed markets", "13.6%", "VANGUARD"], ["VTI", "Total US market", "10.8%", "VANGUARD"],
-    ["SCHD", "US dividend equity", "9.8%", "SCHW"], ["LLY", "Eli Lilly", "2.0%", "LLY"],
+  const CYCLE = 11000;              // ms for one fill -> hold -> fade loop
+  const STACKS = [                  // x position (% of scene), coins, colour theme
+    { x: 21, n: 4, theme: "lilac" },
+    { x: 50, n: 7, theme: "mint" },
+    { x: 79, n: 10, theme: "peach" },
   ];
-  let timer = null;
+  const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 23c0-8 14-5 14-13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="9" cy="23" r="3.2" fill="currentColor"/><circle cx="23" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>`;
+  let built = false;
 
-  function draw() {
-    const el = document.getElementById("sampleFan");
-    if (el && el.clientWidth) Charts.fan(el, BY_YEAR, { initial: 40000, goal: 350000, height: 264 });
+  const slice = (theme, i) =>
+    `<div class="slice c-${theme}" style="--i:${i}"><i class="bot"></i><i class="edge"></i><b class="face">${MARK}</b></div>`;
+
+  function build() {
+    const scene = document.getElementById("coinScene");
+    if (!scene || built) return;
+    built = true;
+    const html = [];
+    STACKS.forEach((st, s) => {
+      html.push(`<div class="stack" style="--x:${st.x}%;z-index:${10 + s}">${Array.from({ length: st.n }, (_, i) => slice(st.theme, i)).join("")}</div>`);
+    });
+    scene.insertAdjacentHTML("beforeend", html.join(""));
+    animate(scene);
   }
-  function init() {
-    document.getElementById("sampleFoot").innerHTML = HOLDINGS.map(([tk, name, w, logo]) =>
-      `<div class="sh"><span class="sh-logo"><img src="logos/${logo}.png" alt=""></span>
-        <span class="sh-name"><b>${tk}</b><small>${name}</small></span><span class="sh-w">${w}</span></div>`).join("");
-    addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(draw, 150); });
+
+  /* Coins drop round-robin over the stacks that still need one, so the stacks rise together and the
+     tallest finishes last. One shared cycle keeps every coin in step. */
+  function animate(scene) {
+    const stacks = [...scene.querySelectorAll(".stack")].map((el) => [...el.querySelectorAll(".slice")]);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;      // static, fully grown stacks
+    const order = [];
+    const max = Math.max(...stacks.map((s) => s.length));
+    for (let i = 0; i < max; i++) stacks.forEach((s) => s[i] && order.push(s[i]));
+    const fillEnd = 0.52, fall = 0.04;          // fill ~5.7s, full stacks on show ~4s, then fade
+    order.forEach((el, k) => {
+      const start = (k / order.length) * fillEnd;
+      el.animate([
+        { transform: "translateY(-420%)", opacity: 0, offset: 0 },
+        { transform: "translateY(-420%)", opacity: 0, offset: start, easing: "cubic-bezier(.35,1.45,.55,1)" },
+        { transform: "translateY(0)", opacity: 1, offset: start + fall },
+        { transform: "translateY(0)", opacity: 1, offset: 0.91 },
+        { transform: "translateY(18%)", opacity: 0, offset: 0.97 },
+        { transform: "translateY(-420%)", opacity: 0, offset: 1 },
+      ], { duration: CYCLE, iterations: Infinity });
+    });
   }
+
+  /* Sections below the hero rise in as they scroll into view (once each). Without
+     IntersectionObserver, or with reduced motion, everything just stays visible. */
+  function reveal() {
+    if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const items = document.querySelectorAll("#view-landing .scroll-in");
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        e.target.classList.add("in");
+        io.unobserve(e.target);
+      });
+    }, { threshold: 0.15, rootMargin: "0px 0px -8% 0px" });
+    document.documentElement.classList.add("reveal-on");
+    items.forEach((el) => io.observe(el));
+  }
+
+  function init() { build(); reveal(); }
+  function draw() { build(); }
   return { init, draw };
 })();

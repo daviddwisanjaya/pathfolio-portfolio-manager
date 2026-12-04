@@ -40,9 +40,8 @@ class InvestorProfile:
 
     # capacity
     income_stability: str = "stable"          # stable | variable | unstable
-    emergency_fund_months: float = 6
-    share_of_net_worth: float = 0.5           # fraction of total net worth being invested
-    has_high_interest_debt: bool = False
+    share_of_savings: float = 0.5             # this money as a share of ALL savings (cash + investments, not the home)
+    high_interest_debt: float = 0.0           # dollars of credit-card or other high-interest debt (0 = none)
 
     # tolerance
     drawdown_reaction: str = "hold"           # sell_all | sell_some | hold | buy_more
@@ -120,6 +119,13 @@ class ProfileParams:
     breakdown: dict = field(default_factory=dict)   # how each answer moved the scores (for the UI)
 
 
+def _debt_penalty(debt, invested):
+    """0 with no debt, -0.5 at 10% of the invested amount, -1 at 25%, -2 (the old yes/no penalty) from 50%.
+    Measured against at least $10k so a few hundred dollars on a small first investment barely registers."""
+    ratio = max(debt, 0.0) / max(invested, 10_000.0)
+    return float(np.interp(ratio, [0.0, 0.1, 0.25, 0.5], [0.0, 0.5, 1.0, 2.0]))
+
+
 def _horizon_score(h):
     return float(np.interp(h, [1, 3, 5, 10, 20, 30], [1, 2.5, 4.5, 6.5, 8.5, 10]))
 
@@ -135,18 +141,21 @@ def compile_profile(p: InvestorProfile) -> ProfileParams:
     cap_parts = {
         f"Horizon {p.horizon_years} years (base)": _horizon_score(p.horizon_years),
         f"Income {p.income_stability}": -{"stable": 0, "variable": 1, "unstable": 2}.get(p.income_stability, 0),
-        # numeric answers act gradually (no cliffs at 3 months / 75% / age 60)
-        f"Emergency fund {p.emergency_fund_months:g} months": -float(np.interp(p.emergency_fund_months, [0, 3, 6], [1.5, 0.5, 0.0])),
-        f"Investing {p.share_of_net_worth:.0%} of net worth": -float(np.interp(p.share_of_net_worth, [0.5, 1.0], [0.0, 1.5])),
-        f"High-interest debt: {'yes' if p.has_high_interest_debt else 'no'}": -2.0 if p.has_high_interest_debt else 0.0,
+        # numeric answers act gradually (no cliffs at 75% / age 60)
+        # Share of savings: up to half, the rest of your savings is at least as big as this portfolio and
+        # covers emergencies, so no penalty. Near 100% there is no cash buffer left and everything rides
+        # on the market (this replaces the old emergency-fund and share-of-net-worth answers).
+        f"Investing {p.share_of_savings:.0%} of your savings": -float(np.interp(p.share_of_savings, [0.5, 0.75, 0.9, 1.0], [0.0, 1.0, 2.0, 2.5])),
+        # Debt is scaled to the money invested: $2k on a $100k portfolio barely matters, $20k on $20k does.
+        f"High-interest debt ${p.high_interest_debt:,.0f}": -_debt_penalty(p.high_interest_debt, p.initial_investment),
         f"Age {p.age}": -float(np.interp(p.age, [55, 75], [0.0, 1.0])),
     }
-    if p.emergency_fund_months < 3:
-        warnings.append("Emergency fund is under 3 months of expenses: build it before investing heavily, "
-                        "otherwise a job loss could force you to sell at the bottom.")
-    if p.has_high_interest_debt:
-        warnings.append("Paying off high-interest debt (credit cards ~20%+) is a guaranteed return no "
-                        "portfolio here can match. Consider doing that first.")
+    if p.share_of_savings >= 0.9:
+        warnings.append("This is almost all of your savings. Keep 3 to 6 months of expenses in cash outside the "
+                        "portfolio, otherwise a job loss could force you to sell at the bottom.")
+    if p.high_interest_debt > 0:
+        warnings.append(f"Paying off ${p.high_interest_debt:,.0f} of high-interest debt (credit cards ~20%+) is a "
+                        "guaranteed return no portfolio here can match. Consider doing that first.")
     cap = float(np.clip(sum(cap_parts.values()), 1, 10))
 
     # ---- tolerance (average of three answers)

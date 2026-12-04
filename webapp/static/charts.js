@@ -61,7 +61,7 @@ function groupMix(mix) {
     const c = cls.toLowerCase();
     let g = "Other";
     if (c.includes("cash") || c.includes("bill")) g = "Cash";
-    else if (c.includes("real estate") || c.includes("gold") || c.includes("commod")) g = "Real assets";
+    else if (c.includes("real estate") || c.includes("gold") || c.includes("commod") || c.includes("infrastructure") || c.includes("futures")) g = "Real assets";
     else if (c.includes("equity") || c.includes("stock")) g = c.includes("intl") || c.startsWith("em") || c.includes("international") ? "International stocks" : "US stocks";
     else if (c.includes("bond") || c.includes("treasur") || c.includes("tips") || c.includes("corporate") || c.includes("yield") || c.includes("credit") || c.includes("muni")) g = "Bonds";
     out[g] += w;

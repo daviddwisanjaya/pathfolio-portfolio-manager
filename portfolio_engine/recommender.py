@@ -2,13 +2,21 @@
 
 Engine.recommend(profile)
   1. compile the profile into constraints (risk score, sleeves, stock cap, sector bands ...)
-  2. build candidates from every template the profile is eligible for
-  3. quick-screen each (risk band, bad-year loss vs tolerance), score fit to the investor:
+  2. goal seek (only with a goal and no explicitly accepted risk level): bisection over the risk
+     level, between "allowed - 2" and "allowed", for the LOWEST level whose best portfolio still
+     reaches the goal with the priority's confidence (a PM does not take risk the goal does not
+     need). 3 loops (config.goal_seek_loops; evidence in out/loop_convergence.md).
+  3. at the chosen level, build candidates from every eligible template and score fit:
        utility = E[r] - risk_aversion/2 * vol^2 + objective affinity + goal probability
                  - penalties for breaking the risk band / loss tolerance / complexity
-  4. pick 4-6 options that are good AND different from each other (overlap penalty),
-     always including the passive index benchmark
-  5. full analysis + 10,000-path Monte Carlo for each option; mark the best fit
+  4. a risk-graded menu, the way advisers present choices:
+       recommended  best candidate at the chosen level (must respect the investor's limits)
+       safer        same strategy ~1.5 levels lower
+       growth       same strategy ~1.5 levels higher, never above capacity; above the level the
+                    answers support it is flagged and needs the user's confirmation
+     A side with no room (e.g. capacity already reached) becomes a different strategy at the
+     same level. Every option carries the passive index core AT ITS OWN LEVEL as its benchmark.
+  5. full analysis + Monte Carlo for each option
 
 Engine.analyze_custom(profile, weights)
   Re-runs the complete analysis for any user-edited portfolio (any US ticker, fetched on
@@ -16,6 +24,7 @@ Engine.analyze_custom(profile, weights)
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 
 import numpy as np
@@ -29,7 +38,14 @@ from .simulation import required_contribution, simulate
 from .strategies import AFFINITY, Candidate, StrategyBuilder
 from .universe import ETFS, SECTOR_LABELS, etf_cap
 
-MAX_OPTIONS = 3        # recommended + 2 alternatives (the index benchmark is always one of the 3)
+MAX_OPTIONS = 3        # recommended + safer + growth (or a different strategy where a side has no room)
+GOAL_CONFIDENCE = {"essential": 0.85, "important": 0.70, "aspirational": 0.50}
+ROLE_TEXT = {
+    "recommended": "Recommended",
+    "safer": "Safer",
+    "growth": "More growth",
+    "alternative": "Different approach",
+}
 
 
 class Engine:
@@ -44,45 +60,62 @@ class Engine:
 
     # ================================================================== recommendation
     def recommend(self, prof: InvestorProfile, paths: int | None = None, screen_paths: int = 2000,
-                  plan: bool = True) -> dict:
+                  plan: bool = True, menu: bool = True) -> dict:
+        """menu=False: only the chosen level is built (no safer/growth builds). Used by the goal
+        planner's risk cards, which only need the best portfolio at a given level."""
         params = compile_profile(prof)
         self.log(f"risk score {params.risk_score:.2f}/10 (capacity {params.capacity:.2f}, tolerance {params.tolerance:.2f})")
-        sb = StrategyBuilder(self.est, prof, params)
-        cands = sb.build()
-        self.log(f"{len(cands)} candidate portfolios from {len(set(c.template for c in cands))} strategies")
-
-        scored = []
-        for c in cands:
-            m = core_metrics(c.weights, self.est)
-            mc = simulate(c.weights, self.est, prof.initial_investment, prof.monthly_contribution,
-                          prof.horizon_years, prof.goal_real(), paths=screen_paths, seed=11)
-            u, flags = self._utility(c, m, mc, prof, params)
-            scored.append({"cand": c, "m": m, "u": u, "flags": flags})
-
-        if not scored:
+        allowed = params.risk_score
+        seek, main = None, None
+        if menu and prof.goal_amount and prof.accept_risk_score is None:
+            seek, main = self._goal_seek(prof, params, screen_paths)
+            self.log(f"goal seek: level {seek['level']:.2f} ({seek['status']}, {seek['loops']} loops)")
+        level = seek["level"] if seek else allowed
+        main = main or self._level(prof, params, level, screen_paths)
+        if not main["scored"]:
             raise ValueError("No portfolio satisfies all of this profile's limits (check exclusions and holdings limit).")
-        chosen = self._select(scored, params)
-        # the recommended option must respect the investor's limits; alternatives may exceed them
-        # (shown with a warning) so the trade-off is visible
+        top = self._best(main)
+        picks = [("recommended", top, main)]
+        if menu:
+            step = ASSUMPTIONS.menu_risk_step
+            sides = (("safer", max(0.5, level - step)), ("growth", min(params.capacity, level + step)))
+            for role, lv in sides:
+                if abs(lv - level) < 0.5:
+                    continue          # no room on this side (floor or capacity reached)
+                side = self._level(prof, params, lv, screen_paths, only={top["cand"].template, "index_core"})
+                s = self._pick_side(side, top, role)
+                if s is not None:
+                    picks.append((role, s, side))
+        for s in self._alternatives(main, [p[1] for p in picks], MAX_OPTIONS - len(picks)):
+            picks.append(("alternative", s, main))
+        sb_notes = main["notes"]
+        self.log(f"menu: " + ", ".join(f"{r} {s['cand'].name} @ {lv['level']:.2f}" for r, s, lv in picks))
+
+        # the recommended option must respect the investor's limits; the growth option may go above the
+        # level the answers support (never above capacity) and is then flagged for confirmation
         lo, hi = params.vol_band
-        for s in chosen:
-            s["ok"] = s["m"]["volatility"] <= hi + 0.005 and s["m"]["cvar95_1y"] <= params.max_cvar + 0.005
-        chosen = sorted(chosen, key=lambda s: (not s["ok"], -s["u"]))
-        best_u = chosen[0]["u"]
-        if not chosen[0]["ok"]:
+        ok = lambda s: s["m"]["volatility"] <= hi + 0.005 and s["m"]["cvar95_1y"] <= params.max_cvar + 0.005
+        if not ok(top):
             params.warnings.append("No option fully meets your loss limit and risk band; the closest one is "
                                    "recommended. Consider a cash/T-bill savings account for this money.")
+        base_u = {id(s): self._utility(s["cand"], s["m"], s["mc"], prof, params)[0] for _, s, _ in picks}
+        best_u = max(base_u.values())
         options = []
-        for i, s in enumerate(chosen, 1):
-            c = s["cand"]
-            options.append(self._build_option(i, c, prof, params, paths, s["u"], best_u))
-            options[-1]["within_limits"] = s["ok"]
-            if not s["ok"]:
-                options[-1]["match_score"] = min(options[-1]["match_score"], 99)
+        for i, (role, s, lv) in enumerate(picks, 1):
+            o = self._build_option(i, s["cand"], prof, params, paths, base_u[id(s)], best_u)
+            o["within_limits"] = ok(s)
+            if not o["within_limits"]:
+                o["match_score"] = min(o["match_score"], 99)
+            o["role"] = role
+            o["risk_level"] = round(lv["level"], 2)
+            o["needs_confirmation"] = lv["level"] > allowed + 0.01
+            bench = lv["index"]
+            o["benchmark"] = (benchmark_summary(bench["cand"].weights, self.est, prof, paths)
+                              if bench is not None else None)
+            options.append(o)
         options[0]["recommended"] = True
-        idx = next((o for o in options if o["template"] == "index_core"), None)
         for o in options:
-            o["why_for_you"] = self._why(o, prof, params, idx)
+            o["why_for_you"] = self._why(o, prof, params)
 
         result = {
             "generated": datetime.now().isoformat(timespec="seconds"),
@@ -98,8 +131,10 @@ class Engine:
             "market": {"risk_free": self.est.rf, "treasury_yields": self.est.yields,
                        "data_through": str(self.est.weekly.index[-1].date())},
             "options": options,
-            "notes": self.est.notes + sb.notes,
+            "notes": self.est.notes + sb_notes,
             "disclaimer": DISCLAIMER,
+            "goal_seek": seek,
+            "lite": not menu,
             "goal_plan": None,
         }
         if plan and prof.goal_amount:
@@ -125,45 +160,125 @@ class Engine:
             u -= 0.001 * max(0, m["n_holdings"] - 6)
         return u, flags
 
-    def _select(self, scored, params):
-        ok = [s for s in scored if s["m"]["volatility"] <= params.vol_band[1] + 0.015
-              and s["m"]["cvar95_1y"] <= params.max_cvar * 1.15]
-        pool = ok if len(ok) >= 3 else sorted(scored, key=lambda s: -s["u"])[:max(3, len(ok))]
-        pool = sorted(pool, key=lambda s: -s["u"])
-        umax, umin = pool[0]["u"], min(s["u"] for s in pool)
+    # ------------------------------------------------------------------ building blocks
+    def _level(self, prof, params, level, screen_paths, only=None, resamples=None, mc_paths=None) -> dict:
+        """Candidates built and scored at one risk level. The investor's own level uses the profile
+        as is; any other level is the same profile with that level accepted explicitly."""
+        lp = prof if abs(level - params.risk_score) < 1e-9 else replace(prof, accept_risk_score=float(level))
+        lparams = params if lp is prof else compile_profile(lp)
+        sb = StrategyBuilder(self.est, lp, lparams, resamples=resamples)
+        scored = []
+        for c in sb.build(only=only):
+            m = core_metrics(c.weights, self.est)
+            mc = simulate(c.weights, self.est, prof.initial_investment, prof.monthly_contribution,
+                          prof.horizon_years, prof.goal_real(), paths=mc_paths or screen_paths, seed=11)
+            u, flags = self._utility(c, m, mc, lp, lparams)
+            lo, hi = lparams.vol_band
+            ok = m["volatility"] <= hi + 0.005 and m["cvar95_1y"] <= lparams.max_cvar + 0.005
+            scored.append({"cand": c, "m": m, "mc": mc, "u": u, "flags": flags, "ok": ok})
+        index = next((s for s in scored if s["cand"].template == "index_core"), None)
+        return {"level": float(level), "prof": lp, "params": lparams, "scored": scored, "index": index,
+                "notes": sb.notes}
+
+    @staticmethod
+    def _best(lv):
+        """Highest fit among candidates within this level's limits (closest one if none is)."""
+        pool = [s for s in lv["scored"] if s["ok"]] or lv["scored"]
+        return max(pool, key=lambda s: s["u"]) if pool else None
+
+    @staticmethod
+    def _pick_side(lv, top, role):
+        """Another level's portfolio, aimed at the recommended option's ACTUAL volatility +/- the menu
+        step (1.6% volatility per risk level), so the three options are evenly spaced even when the
+        recommended one sits below its own band. It must be within that level's limits and really on
+        its side; the same strategy is preferred (0.01 of volatility is worth switching strategy)."""
+        v0 = top["m"]["volatility"]
+        step = 0.016 * ASSUMPTIONS.menu_risk_step
+        aim = v0 - step if role == "safer" else v0 + step
+        right_side = (lambda s: s["m"]["volatility"] <= v0 - 0.005) if role == "safer" else \
+                     (lambda s: s["m"]["volatility"] >= v0 + 0.005)
+        pool = [s for s in lv["scored"] if s["ok"] and right_side(s)]
+        if not pool:
+            return None
+        same = top["cand"].template
+        return min(pool, key=lambda s: (abs(s["m"]["volatility"] - aim) + (0 if s["cand"].template == same else 0.01),
+                                        -s["m"]["expected_return"]))
+
+    @staticmethod
+    def _alternatives(lv, chosen, n):
+        """Different strategies at the same level, for sides that have no room."""
+        out = []
+        if n <= 0:
+            return out
+        pool = sorted([s for s in lv["scored"] if s["ok"]] or lv["scored"], key=lambda s: -s["u"])
+        umax = pool[0]["u"] if pool else 0
+        umin = min((s["u"] for s in pool), default=0)
         span = max(umax - umin, 1e-6)
-        chosen, per_tpl = [pool[0]], {pool[0]["cand"].template: 1}
-        while len(chosen) < MAX_OPTIONS:
-            best, best_score = None, -9
+        while len(out) < n:
+            taken = chosen + out
+            used = {s["cand"].template for s in taken}
+            best, best_sc = None, -9
             for s in pool:
-                if any(s is c for c in chosen) or per_tpl.get(s["cand"].template, 0) >= (2 if s["cand"].template == "optimized" else 1):
+                if s["cand"].template in used:
                     continue
-                ov = max(overlap(s["cand"].weights, c["cand"].weights) for c in chosen)
+                ov = max(overlap(s["cand"].weights, c["cand"].weights) for c in taken)
                 if ov > 0.75:
                     continue
-                sc = (s["u"] - umin) / span - 0.6 * ov
-                if sc > best_score:
-                    best, best_score = s, sc
+                sc = (s["u"] - umin) / span - 0.6 * ov - (0.3 if s["cand"].template == "index_core" else 0)
+                if sc > best_sc:
+                    best, best_sc = s, sc
             if best is None:
                 break
-            chosen.append(best)
-            per_tpl[best["cand"].template] = per_tpl.get(best["cand"].template, 0) + 1
-        if not any(s["cand"].template == "index_core" for s in chosen):
-            ic = next((s for s in scored if s["cand"].template == "index_core"), None)
-            if ic:
-                if len(chosen) >= MAX_OPTIONS:
-                    chosen = chosen[:-1]
-                chosen.append(ic)
-        # name variants of the same template by risk
-        by_t = {}
-        for s in chosen:
-            by_t.setdefault(s["cand"].template, []).append(s)
-        for t, lst in by_t.items():
-            if len(lst) > 1:
-                lst.sort(key=lambda s: s["m"]["volatility"])
-                lst[0]["cand"].name += " (lower risk)"
-                lst[-1]["cand"].name += " (higher risk)"
-        return chosen
+            out.append(best)
+        return out
+
+    def _goal_seek(self, prof, params, screen_paths):
+        """Lowest risk level in [allowed - range, allowed] that still reaches the goal with the
+        priority's confidence, by bisection. Each step is a full build at that level (same settings as
+        the final one) with a smaller Monte Carlo; the level found is returned with its build."""
+        A = ASSUMPTIONS
+        target = GOAL_CONFIDENCE.get(prof.goal_priority, 0.70)
+        hi = params.risk_score
+        lo = max(0.5, hi - A.goal_seek_range)
+        evals, levels = {}, {}
+
+        def chance(s):
+            s = round(float(s), 4) if abs(s - hi) > 1e-9 else hi
+            key = round(s, 4)
+            if key not in evals:
+                lv = self._level(prof, params, s, screen_paths, mc_paths=A.search_paths)
+                b = self._best(lv)
+                evals[key], levels[key] = ((b["mc"]["prob_goal"] or 0.0) if b else 0.0), lv
+            return evals[key]
+
+        out = {"target": target, "allowed": round(hi, 4), "range": [round(lo, 4), round(hi, 4)], "loops": 0}
+        if hi - lo < 0.25:
+            return {**out, "level": hi, "status": "no_room", "evaluated": []}, None
+        if chance(hi) < target:
+            status, level = "not_reachable", hi        # best we can do within limits; planner cards show the gap
+        elif chance(lo) >= target:
+            status, level = "met_at_floor", lo
+        else:
+            a, b = lo, hi
+            for _ in range(A.goal_seek_loops):
+                m = (a + b) / 2
+                if chance(m) >= target:
+                    b = m
+                else:
+                    a = m
+                out["loops"] += 1
+            # chance is not always monotone in risk (the winning strategy can switch): take the lowest
+            # level actually seen to reach the target
+            level = min(s for s, c in evals.items() if c >= target)
+            status = "met"
+        lv = levels[round(level, 4)]
+        # the search used a smaller Monte Carlo: re-score the chosen level's candidates with the usual one
+        for s in lv["scored"]:
+            s["mc"] = simulate(s["cand"].weights, self.est, prof.initial_investment, prof.monthly_contribution,
+                               prof.horizon_years, prof.goal_real(), paths=screen_paths, seed=11)
+            s["u"], s["flags"] = self._utility(s["cand"], s["m"], s["mc"], lv["prof"], lv["params"])
+        return {**out, "level": float(lv["level"]), "status": status,
+                "evaluated": [[s, round(c, 4)] for s, c in sorted(evals.items())]}, lv
 
     def _build_option(self, i, c: Candidate, prof, params, paths, u, best_u):
         a = analyze(c.weights, self.est, prof.initial_investment, prof.fractional_shares)
@@ -177,7 +292,7 @@ class Engine:
             "suitability": suitability(a, params, self.est),
         }
 
-    def _why(self, o, prof, p: ProfileParams, idx):
+    def _why(self, o, prof, p: ProfileParams, idx=None):
         a, mc = o["analysis"], o["projection"]
         amt = prof.initial_investment
         lines = []
@@ -197,12 +312,14 @@ class Engine:
             req = mc.get("required_return")
             lines.append(f"{mc['prob_goal']:.0%} chance of reaching {prof.goal_label()} in "
                          f"{prof.horizon_years} years" + (f"; the goal needs ~{req:.1%}/yr." if req is not None else "."))
-        if idx and o is not idx:
-            d_r = a["expected_return"] - idx["analysis"]["expected_return"]
-            d_v = a["volatility"] - idx["analysis"]["volatility"]
-            d_c = a["cvar95_1y"] - idx["analysis"]["cvar95_1y"]
-            lines.append(f"vs Simple Index Core: {d_r:+.2%} expected return/yr, {d_v:+.1%} volatility, "
-                         f"{d_c:+.1%} bad-year loss, fees {a['fee']:.2%} vs {idx['analysis']['fee']:.2%}.")
+        b = o.get("benchmark") or (idx and idx["analysis"])
+        if b and o["template"] != "index_core":
+            lines.append(f"vs simple index funds at the same risk level: {a['expected_return'] - b['expected_return']:+.2%} "
+                         f"expected return/yr, {a['volatility'] - b['volatility']:+.1%} volatility, "
+                         f"{a['cvar95_1y'] - b['cvar95_1y']:+.1%} bad-year loss, fees {a['fee']:.2%} vs {b['fee']:.2%}.")
+        if o.get("needs_confirmation"):
+            lines.append(f"Risk level {o['risk_level']:.1f} is above the {p.risk_score:.1f} your answers support "
+                         f"(still within what your finances can handle, {p.capacity:.1f}). Choosing it needs your OK.")
         if a["backfilled_weight"] > 0.3:
             lines.append("Note: part of this portfolio's history is reconstructed from proxies (young funds/stocks).")
         if o["template"] in ("core_satellite", "conviction_growth"):
@@ -250,6 +367,16 @@ class Engine:
 # ====================================================================== helpers
 DISCLAIMER = ("Model output for personal research, not investment advice. Expected returns are estimates "
               "with wide uncertainty; past data and simulations do not guarantee future results.")
+
+
+def benchmark_summary(w: pd.Series, est: Estimates, prof, paths: int | None = None) -> dict:
+    """The passive index core at an option's own risk level: what the option is compared with."""
+    m = core_metrics(w, est)
+    mc = simulate(w, est, prof.initial_investment, prof.monthly_contribution, prof.horizon_years,
+                  prof.goal_real(), paths=paths)
+    return {"weights": w, "expected_return": m["expected_return"], "volatility": m["volatility"],
+            "cvar95_1y": m["cvar95_1y"], "fee": m["fee"], "equity_share": m["equity_share"],
+            "prob_goal": mc["prob_goal"], "median_end_real": mc["median_end_real"]}
 
 
 def overlap(a: pd.Series, b: pd.Series) -> float:

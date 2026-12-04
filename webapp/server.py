@@ -5,7 +5,7 @@
   GET  /api/status, /api/questionnaire
   POST /api/match    {text, kind}             typed industries / companies
   POST /api/plan     {answers}                questionnaire -> 3 options (slow: builds portfolios)
-  POST /api/choose   {token, option_id}
+  POST /api/choose   {token, option_id, confirmed}   confirmed=true needed for an option above your risk level
   POST /api/apply    {token, changes}
   POST /api/what_if  {token, changes}         instant estimate
 Every plan response carries a new `token`; the browser keeps it, so the server stores nothing.
@@ -28,13 +28,12 @@ from . import stateless
 STATIC = Path(__file__).parent / "static"
 
 # ------------------------------------------------------------------ questionnaire layout
-# 20 questions in 7 short steps. Beginner wording lives here (the engine keeps its own text for the CLI).
+# 19 questions in 7 short steps. Beginner wording lives here (the engine keeps its own text for the CLI).
 # "Is the goal in today's dollars?" and "fractional shares?" are not asked: both keep their default (True).
 STEPS = [
     ("timeline", "Your timeline", ["age", "horizon_years", "initial_investment", "monthly_contribution"]),
     ("goal", "Your goal", ["goal_amount", "goal_priority"]),
-    ("safety", "Your safety net", ["income_stability", "emergency_fund_months", "share_of_net_worth",
-                                   "has_high_interest_debt"]),
+    ("safety", "Your safety net", ["income_stability", "share_of_savings", "high_interest_debt"]),
     ("comfort", "Your risk comfort", ["drawdown_reaction", "max_acceptable_loss", "self_rated_risk"]),
     ("priorities", "Your priorities", ["objective", "knowledge"]),
     ("values", "Your values", ["exclusions", "preferred_sectors", "employment_sector"]),
@@ -57,11 +56,12 @@ UI = {
                                   ("aspirational", "Nice to have")]},
     "income_stability": {"text": "How steady is your income?",
                          "options": [("stable", "Steady"), ("variable", "It varies"), ("unstable", "Unsteady or none")]},
-    "emergency_fund_months": {"text": "How many months of expenses do you have saved in cash?", "min": 0, "max": 60,
-                              "unit": "months", "quick": [0, 3, 6, 12], "placeholder": "6"},
-    "share_of_net_worth": {"text": "How much of everything you own is this money?", "min": 0.05, "max": 1.0,
-                           "step": 0.05, "default": 0.5, "low": "A small part", "high": "Almost all"},
-    "has_high_interest_debt": {"text": "Do you have credit card or other high-interest debt?"},
+    "share_of_savings": {"text": "Of all your savings, how much are you putting in here?",
+                         "hint": "Count cash, investments and retirement accounts. Leave out your home.",
+                         "min": 0.05, "max": 1.0, "step": 0.05, "default": 0.5,
+                         "low": "A small part", "high": "All of it"},
+    "high_interest_debt": {"text": "How much credit card or other high-interest debt do you have?", "min": 0,
+                           "max": 10_000_000, "quick": [0, 1000, 5000, 20000], "placeholder": "0"},
     "drawdown_reaction": {"text": "Your investments drop 30% in a few months. What do you do?",
                           "options": [("sell_all", "Sell everything"), ("sell_some", "Sell some"),
                                       ("hold", "Wait it out"), ("buy_more", "Buy more")]},
@@ -329,7 +329,7 @@ def dispatch(method: str, route: str, body: dict) -> tuple[int, dict]:
             if route == "plan":
                 s = stateless.new_plan(eng, body.get("answers"))
             elif route == "choose":
-                s = stateless.choose(eng, body.get("token"), body.get("option_id"))
+                s = stateless.choose(eng, body.get("token"), body.get("option_id"), body.get("confirmed") is True)
             else:
                 s = stateless.apply(eng, body.get("token"), body.get("changes"))
             return 200, view(s)

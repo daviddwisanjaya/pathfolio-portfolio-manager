@@ -36,7 +36,7 @@ import numpy as np
 from .profile import InvestorProfile, compile_profile
 from .simulation import simulate
 
-PRIORITY_TARGET = {"essential": 0.85, "important": 0.70, "aspirational": 0.50}
+from .recommender import GOAL_CONFIDENCE as PRIORITY_TARGET   # noqa: E402  (one table for engine + planner)
 SEARCH_PATHS = 1000      # inside searches (fast)
 CHECK_PATHS = 3000       # to confirm the chance shown on each card
 SEED = 21
@@ -75,12 +75,15 @@ class Assessor:
         self.cache = cache if cache is not None else {}
 
     # ---------------------------------------------------------------- portfolios (cached)
-    def recommend(self, prof: InvestorProfile, paths: int | None = None) -> dict:
+    def recommend(self, prof: InvestorProfile, paths: int | None = None, menu: bool = True) -> dict:
+        """menu=False: only the best portfolio at the profile's level is needed (risk cards); such a
+        'lite' result is cached but never served when the full 3-option menu is asked for."""
         key = portfolio_key(prof)
         if key in self.cache:
             rec = self.cache[key]
-            return rec if rec["profile"] == prof.to_dict() else self.reproject(rec, prof, paths)
-        rec = self.engine.recommend(prof, paths=paths, plan=False)
+            if not (menu and rec.get("lite")):
+                return rec if rec["profile"] == prof.to_dict() else self.reproject(rec, prof, paths)
+        rec = self.engine.recommend(prof, paths=paths, plan=False, menu=menu)
         self.cache[key] = rec
         return rec
 
@@ -100,10 +103,12 @@ class Assessor:
                                          prof.fractional_shares)
             o2["projection"] = simulate(o["analysis"]["weights"], self.engine.est, prof.initial_investment,
                                         prof.monthly_contribution, prof.horizon_years, prof.goal_real(), paths=paths)
+            if o.get("benchmark"):
+                from .recommender import benchmark_summary
+                o2["benchmark"] = benchmark_summary(o["benchmark"]["weights"], self.engine.est, prof, paths)
             opts.append(o2)
-        idx = next((o for o in opts if o["template"] == "index_core"), None)
         for o in opts:
-            o["why_for_you"] = self.engine._why(o, prof, params, idx)
+            o["why_for_you"] = self.engine._why(o, prof, params)
         out["options"] = opts
         return out
 
@@ -195,7 +200,8 @@ class Assessor:
         return order
 
     def _more_risk(self, prof, params, best, amt):
-        cap, s = params.capacity, params.risk_score
+        # start from the chosen option's own level (the "Growth" option may already be above the allowed level)
+        cap, s = params.capacity, max(params.risk_score, best.get("risk_level") or 0.0)
         if cap <= s + 0.25:
             why = ("Not available: your financial situation (risk capacity "
                    f"{cap:.1f}/10) is already the limit. More risk could force you to sell in a downturn.")
@@ -205,7 +211,7 @@ class Assessor:
         down = lambda x: float(np.floor(x * 100) / 100)      # round DOWN: never show more than capacity
         for i, score in enumerate(sorted({down(min(cap, s + 1.5)), down(cap)})):
             alt = replace(prof, accept_risk_score=score)
-            r = self.recommend(alt, paths=CHECK_PATHS)
+            r = self.recommend(alt, paths=CHECK_PATHS, menu=False)
             o = r["options"][0]
             loss = o["analysis"]["cvar95_1y"]
             c = _card(f"more_risk_{i + 1}", "risk", f"Accept more risk (level {s:.1f} -> {score:.1f})",
@@ -273,12 +279,13 @@ class Assessor:
         mon, amt = prof.monthly_contribution, prof.initial_investment
         cards = []
         # less risk, same goal (a PM flags unnecessary risk too)
-        if goal["chance"] >= min(0.95, target + 0.12) and params.risk_score > 1.5:
+        s_now = best.get("risk_level") or params.risk_score     # the goal search may already have lowered it
+        if goal["chance"] >= min(0.95, target + 0.12) and s_now > 1.5:
             found = None
-            for score in (params.risk_score - 1, params.risk_score - 2, params.risk_score - 3):
+            for score in (s_now - 1, s_now - 2, s_now - 3):
                 if score < 1:
                     break
-                r = self.recommend(replace(prof, accept_risk_score=score), paths=CHECK_PATHS)
+                r = self.recommend(replace(prof, accept_risk_score=score), paths=CHECK_PATHS, menu=False)
                 o = r["options"][0]
                 if (o["projection"]["prob_goal"] or 0) < target:
                     break
@@ -470,7 +477,8 @@ class PlanSession:
         return {"label": label, "base": label, "edited": False, "option_id": option_id,
                 "weights": o["analysis"]["weights"], "analysis": o["analysis"], "projection": o["projection"],
                 "suitability": o["suitability"], "name": o["name"], "description": o["description"],
-                "why_for_you": o.get("why_for_you", [])}
+                "why_for_you": o.get("why_for_you", []), "risk_level": o.get("risk_level"),
+                "role": o.get("role")}
 
     def _evaluate(self, weights, label, base, edited, prof=None) -> dict:
         from .analytics import analyze
@@ -532,7 +540,11 @@ def build_state(version, reason, prof, rec, assessment, sel) -> dict:
                      "expected_return": o["analysis"]["expected_return"], "volatility": o["analysis"]["volatility"],
                      "bad_year_loss": o["analysis"]["cvar95_1y"], "fees": o["analysis"]["fee"],
                      "n_holdings": o["analysis"]["n_holdings"], "chance": o["projection"]["prob_goal"],
-                     "median_end_today": o["projection"]["median_end_real"]} for o in rec["options"]],
+                     "median_end_today": o["projection"]["median_end_real"],
+                     "role": o.get("role"), "risk_level": o.get("risk_level"),
+                     "needs_confirmation": bool(o.get("needs_confirmation")),
+                     "benchmark": _bench_view(o.get("benchmark"))} for o in rec["options"]],
+        "goal_seek": {k: v for k, v in (rec.get("goal_seek") or {}).items() if k != "evaluated"} or None,
         "selected": portfolio_view(sel, prof),
         "goal": g,
         "projection": {"median_end_today": mc["median_end_real"], "pessimistic_end_today": mc["p10_end_real"],
@@ -544,6 +556,13 @@ def build_state(version, reason, prof, rec, assessment, sel) -> dict:
                                                  "goal_amount", "goal_in_todays_dollars", "goal_priority",
                                                  "accept_risk_score")},
     }
+
+
+def _bench_view(b) -> dict | None:
+    if not b:
+        return None
+    return {k: b[k] for k in ("expected_return", "volatility", "cvar95_1y", "fee", "equity_share",
+                              "prob_goal", "median_end_real")}
 
 
 def portfolio_view(sel, prof) -> dict:

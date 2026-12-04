@@ -31,7 +31,7 @@ from scipy.spatial.distance import squareform
 from .config import ASSUMPTIONS
 from .estimates import Estimates
 from .profile import ProfileParams
-from .universe import ETFS, etf_cap
+from .universe import ETFS, TILT_CATEGORIES, etf_cap
 
 warnings.filterwarnings("ignore", message="Solution may be inaccurate")
 
@@ -57,8 +57,9 @@ class OptSpec:
 
 
 class PortfolioProblem:
-    def __init__(self, est: Estimates, params: ProfileParams, allowed: list):
+    def __init__(self, est: Estimates, params: ProfileParams, allowed: list, resamples: int | None = None):
         self.est, self.p = est, params
+        self.resamples = resamples or ASSUMPTIONS.resamples
         self.allowed = [t for t in allowed if t in est.tickers]
         m = est.meta.loc[self.allowed]
         self.meta = m
@@ -73,7 +74,7 @@ class PortfolioProblem:
         self.is_stock = (m["kind"] == "stock").astype(float)
         self.is_intl = m["asset_class"].isin(["Intl Developed Equity", "EM Equity"]).astype(float)
         self.is_em = (m["asset_class"] == "EM Equity").astype(float)
-        self.is_sector_etf = (m["category"] == "sector").astype(float)
+        self.is_sector_etf = m["category"].isin(TILT_CATEGORIES).astype(float)   # sector, industry, theme, country
         broad = ((m["category"] == "core") & (m["sleeve"] == "equity")) | m.index.isin(BROAD_US)
         self.is_core_eq = broad.astype(float)
         self.sec = est.sectors.loc[self.allowed]
@@ -317,7 +318,7 @@ class PortfolioProblem:
         if base is None:
             return None
         draws.append(base.reindex(sup).fillna(0))
-        for _ in range(ASSUMPTIONS.resamples - 1):
+        for _ in range(self.resamples - 1):
             mu_s = pd.Series(self.mu[sup].values + Lu @ rng.standard_normal(len(sup)), index=sup)
             ws = self.solve(spec, sup, mu_override=mu_s)
             if ws is not None:
