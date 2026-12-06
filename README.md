@@ -49,10 +49,6 @@ planning.py         ← goal check, suggestions, what-if
 webapp/             ← stateless JSON API + vanilla JS UI (Vercel serverless)
 ```
 
-The browser keeps the plan in localStorage (a versioned token with answers, chosen option and weights) and sends it with every request; the server validates it and recomputes every number. No sessions, no database. On Vercel the engine reads frozen market data from `snapshot/`.
-
-**Why 3 goal-seek loops:** each loop halves the search window (2.0 → 0.24 risk levels after 3). In `out/loop_convergence.md` the gap to the target chance shrinks from +1.5 pts (1 loop) to +1.0 (3 loops) and flattens at +0.7 from 5 loops, while each loop costs ~5.6 s.
-
 Full method and assumptions: [docs/METHODOLOGY.md](docs/METHODOLOGY.md)
 
 ---
