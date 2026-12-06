@@ -66,10 +66,11 @@ class Engine:
         params = compile_profile(prof)
         self.log(f"risk score {params.risk_score:.2f}/10 (capacity {params.capacity:.2f}, tolerance {params.tolerance:.2f})")
         allowed = params.risk_score
-        seek, main = None, None
+        seek, main, growth_lv = None, None, None
         if menu and prof.goal_amount and prof.accept_risk_score is None:
-            seek, main = self._goal_seek(prof, params, screen_paths)
-            self.log(f"goal seek: level {seek['level']:.2f} ({seek['status']}, {seek['loops']} loops)")
+            seek, main, growth_lv = self._goal_seek(prof, params, screen_paths)
+            self.log(f"goal seek: level {seek['level']:.2f} ({seek['status']}, {seek['loops']} loops)"
+                     + (f", growth {seek['growth_level']:.2f} ({seek['growth_status']})" if growth_lv else ""))
         level = seek["level"] if seek else allowed
         main = main or self._level(prof, params, level, screen_paths)
         if not main["scored"]:
@@ -80,6 +81,13 @@ class Engine:
             step = ASSUMPTIONS.menu_risk_step
             sides = (("safer", max(0.5, level - step)), ("growth", min(params.capacity, level + step)))
             for role, lv in sides:
+                if role == "growth" and growth_lv is not None:
+                    # goal not reachable at the investor's level: growth is the level the goal needs
+                    # (or capacity, the closest they can afford), found by the upward search
+                    s = self._best(growth_lv)
+                    if s is not None:
+                        picks.append((role, s, growth_lv))
+                    continue
                 if abs(lv - level) < 0.5:
                     continue          # no room on this side (floor or capacity reached)
                 side = self._level(prof, params, lv, screen_paths, only={top["cand"].template, "index_core"})
@@ -103,12 +111,12 @@ class Engine:
         options = []
         for i, (role, s, lv) in enumerate(picks, 1):
             o = self._build_option(i, s["cand"], prof, params, paths, base_u[id(s)], best_u)
-            o["within_limits"] = ok(s)
+            o["within_limits"] = bool(ok(s))
             if not o["within_limits"]:
                 o["match_score"] = min(o["match_score"], 99)
             o["role"] = role
             o["risk_level"] = round(lv["level"], 2)
-            o["needs_confirmation"] = lv["level"] > allowed + 0.01
+            o["needs_confirmation"] = bool(lv["level"] > allowed + 0.01)
             bench = lv["index"]
             o["benchmark"] = (benchmark_summary(bench["cand"].weights, self.est, prof, paths)
                               if bench is not None else None)
@@ -233,17 +241,26 @@ class Engine:
         return out
 
     def _goal_seek(self, prof, params, screen_paths):
-        """Lowest risk level in [allowed - range, allowed] that still reaches the goal with the
-        priority's confidence, by bisection. Each step is a full build at that level (same settings as
-        the final one) with a smaller Monte Carlo; the level found is returned with its build."""
+        """Goal-aware risk levels, by bisection (each step is a full build at that level, same settings as
+        the final one, with a smaller Monte Carlo).
+
+        * Goal reachable at the allowed level: the LOWEST level in [allowed - range, allowed] that still
+          reaches it with the priority's confidence becomes the recommended level.
+        * Goal NOT reachable at the allowed level: the recommended option stays at the allowed level, and
+          the search goes UP, between the allowed level and capacity, for the lowest level that does reach
+          it. That level becomes the growth option (needs the investor's OK). If even capacity falls short,
+          the growth option sits at capacity: the closest the investor can afford to get.
+
+        Returns (summary, recommended-level build, growth-level build or None)."""
         A = ASSUMPTIONS
         target = GOAL_CONFIDENCE.get(prof.goal_priority, 0.70)
         hi = params.risk_score
         lo = max(0.5, hi - A.goal_seek_range)
+        cap = params.capacity
         evals, levels = {}, {}
 
         def chance(s):
-            s = round(float(s), 4) if abs(s - hi) > 1e-9 else hi
+            s = hi if abs(s - hi) < 1e-9 else round(float(s), 4)
             key = round(s, 4)
             if key not in evals:
                 lv = self._level(prof, params, s, screen_paths, mc_paths=A.search_paths)
@@ -251,15 +268,10 @@ class Engine:
                 evals[key], levels[key] = ((b["mc"]["prob_goal"] or 0.0) if b else 0.0), lv
             return evals[key]
 
-        out = {"target": target, "allowed": round(hi, 4), "range": [round(lo, 4), round(hi, 4)], "loops": 0}
-        if hi - lo < 0.25:
-            return {**out, "level": hi, "status": "no_room", "evaluated": []}, None
-        if chance(hi) < target:
-            status, level = "not_reachable", hi        # best we can do within limits; planner cards show the gap
-        elif chance(lo) >= target:
-            status, level = "met_at_floor", lo
-        else:
-            a, b = lo, hi
+        def bisect(a, b):
+            """a misses the target, b meets it: narrow down and return the lowest level seen to meet it.
+            Chance is not always monotone in risk (the winning strategy can switch), hence 'lowest seen'."""
+            start = a
             for _ in range(A.goal_seek_loops):
                 m = (a + b) / 2
                 if chance(m) >= target:
@@ -267,18 +279,40 @@ class Engine:
                 else:
                     a = m
                 out["loops"] += 1
-            # chance is not always monotone in risk (the winning strategy can switch): take the lowest
-            # level actually seen to reach the target
-            level = min(s for s, c in evals.items() if c >= target)
-            status = "met"
-        lv = levels[round(level, 4)]
-        # the search used a smaller Monte Carlo: re-score the chosen level's candidates with the usual one
-        for s in lv["scored"]:
-            s["mc"] = simulate(s["cand"].weights, self.est, prof.initial_investment, prof.monthly_contribution,
-                               prof.horizon_years, prof.goal_real(), paths=screen_paths, seed=11)
-            s["u"], s["flags"] = self._utility(s["cand"], s["m"], s["mc"], lv["prof"], lv["params"])
-        return {**out, "level": float(lv["level"]), "status": status,
-                "evaluated": [[s, round(c, 4)] for s, c in sorted(evals.items())]}, lv
+            return min(s for s, c in evals.items() if c >= target and s > start + 1e-9)
+
+        out = {"target": target, "allowed": round(hi, 4), "range": [round(lo, 4), round(hi, 4)], "loops": 0,
+               "growth_level": None, "growth_status": None}
+        growth = None
+        if chance(hi) >= target:
+            if hi - lo < 0.25:
+                status, level = "no_room", hi
+            elif chance(lo) >= target:
+                status, level = "met_at_floor", lo
+            else:
+                level, status = bisect(lo, hi), "met"
+        else:
+            status, level = "not_reachable", hi          # recommended stays within the investor's own level
+            if cap - hi >= 0.25:
+                out["range_up"] = [round(hi, 4), round(cap, 4)]
+                if chance(cap) < target:
+                    growth, out["growth_status"] = cap, "closest"
+                else:
+                    growth, out["growth_status"] = bisect(hi, cap), "reaches_goal"
+                out["growth_level"] = round(growth, 4)
+
+        # the search used a smaller Monte Carlo: re-score the chosen builds with the usual one
+        picked = [levels[round(level, 4)]]
+        if growth is not None:
+            picked.append(levels[round(growth, 4)])
+        for lv in picked:
+            for sc in lv["scored"]:
+                sc["mc"] = simulate(sc["cand"].weights, self.est, prof.initial_investment, prof.monthly_contribution,
+                                    prof.horizon_years, prof.goal_real(), paths=screen_paths, seed=11)
+                sc["u"], sc["flags"] = self._utility(sc["cand"], sc["m"], sc["mc"], lv["prof"], lv["params"])
+        return ({**out, "level": float(picked[0]["level"]), "status": status,
+                 "evaluated": [[s, round(c, 4)] for s, c in sorted(evals.items())]},
+                picked[0], picked[1] if growth is not None else None)
 
     def _build_option(self, i, c: Candidate, prof, params, paths, u, best_u):
         a = analyze(c.weights, self.est, prof.initial_investment, prof.fractional_shares)

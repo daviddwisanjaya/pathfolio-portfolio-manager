@@ -10,13 +10,13 @@ A web app that turns a 19-question questionnaire into three stock and ETF portfo
 
 ## What It Does
 
-- **Questionnaire** — 19 plain-English questions in 7 steps: timeline, goal, safety net, risk comfort, priorities, values, preferences
-- **Goal-seeking risk level** — finds the *lowest* risk level that still reaches the goal at the confidence its priority needs (essential 85%, important 70%, aspirational 50%)
-- **Three different options** — Safer / Recommended / More growth, 1.5 risk levels apart, each with chance of success, expected return, a bad-year loss and the asset mix
-- **Index benchmark on every card** — "vs simple index funds at this risk", so every option has to beat a cheap alternative
-- **Planning loop** — change money, time, goal or risk; everything is recomputed and the best lever to close a gap is suggested
-- **Safety rule** — never more risk than the investor can afford (capacity), whatever they say they can stomach; going above their stated tolerance needs an explicit, dollar-priced confirmation
-- **Values** — exclude industries or companies in plain words (typo-tolerant), avoid doubling up on the sector you work in
+- **Questionnaire** — 19 plain-English questions about goal, timeline, finances and risk comfort
+- **Goal-seeking risk level** — finds the lowest risk that still reaches the goal; if the goal is out of reach, the More growth option takes the risk needed to reach it (or gets as close as the investor can afford), with their OK
+- **Three options** — Safer, Recommended and More growth, each with its chance of reaching the goal
+- **Index benchmark** — compares every option with simple low-cost index funds
+- **Planning loop** — change savings, time or goal and see the impact instantly
+- **Safety rule** — the recommended portfolio always stays below the risk the investor can afford
+- **Values** — excludes industries or companies the investor doesn't want to own
 
 ---
 
@@ -32,12 +32,12 @@ profile.py          ← risk score = min(capacity, tolerance), capped by the sta
 estimates.py        ← weekly returns since 2007, shrunk + crisis-blended covariance, Black-Litterman views
     │
     ▼
-recommender.py      ← goal seek: 3-loop bisection over risk levels for the lowest one that reaches the goal
+recommender.py      ← goal seek: 3-loop bisection, down for the lowest level that reaches the goal, or up to capacity if it can't
     │
     ├─ strategies.py → optimizer.py   (9 templates, cvxpy with sector / region / fund / company caps)
     ├─ safer option        (−1.5 levels)
     ├─ recommended option  (goal-seeking level)
-    └─ growth option       (+1.5 levels, never above capacity)
+    └─ growth option       (+1.5 levels, or the level the goal needs; never above capacity)
     │
     ▼
 analytics.py / simulation.py   ← stress tests, block-bootstrap Monte Carlo
