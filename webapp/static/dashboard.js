@@ -92,7 +92,12 @@ const Dash = (() => {
         ? `<p class="seek-note">${Icon("shield")}<span>Your goal doesn't need all the risk you could take, so the recommended portfolio uses risk level <b>${s.level.toFixed(1)}</b> instead of ${s.allowed.toFixed(1)}.</span></p>` : "";
     }
     if (s.status === "not_reachable") {
-      return `<p class="seek-note">${Icon("alert")}<span>Even at your full risk level the goal is a stretch. Your plan page shows what would close the gap.</span></p>`;
+      const up = s.growth_status === "reaches_goal"
+        ? ` The <b>More growth</b> option reaches it at risk level <b>${s.growth_level.toFixed(1)}</b>, if you're OK with bigger swings.`
+        : s.growth_status === "closest"
+          ? ` The <b>More growth</b> option gets as close as your finances allow (risk level <b>${s.growth_level.toFixed(1)}</b>).`
+          : "";
+      return `<p class="seek-note">${Icon("alert")}<span>At the risk you're comfortable with, the goal is a stretch.${up} Your plan page shows other ways to close the gap.</span></p>`;
     }
     return "";
   }
@@ -116,12 +121,13 @@ const Dash = (() => {
     });
   }
 
+  /* Only the ceiling: each option card carries its own risk level, so "your" level depends on the pick. */
   function riskBar(st) {
-    const r = st.risk, pos = (x) => `${Math.max(1, Math.min(99, x * 10))}%`;
+    const cap = st.risk.capacity, pos = `${Math.max(1, Math.min(99, cap * 10))}%`;
     return `<div class="risk-bar">
-      <span class="rb-label">Your risk level <b>${r.risk_score.toFixed(1)}</b> of 10</span>
-      <div class="risk-track"><span class="fill" style="width:${pos(r.risk_score)}"></span><span class="cap" style="left:${pos(r.capacity)}" title="The most your finances can handle"></span><span class="dotm" style="left:${pos(r.risk_score)}"></span></div>
-      <span class="risk-legend"><span><i></i>You</span><span><i class="c"></i>Max you can afford</span></span>
+      <span class="rb-label">Most risk you can afford <b>${cap.toFixed(1)}</b> of 10</span>
+      <div class="risk-track"><span class="fill" style="width:${pos}"></span><span class="cap" style="left:${pos}" title="The most your finances can handle"></span></div>
+      <span class="risk-legend">Each option shows its own risk level</span>
     </div>`;
   }
 
@@ -133,6 +139,9 @@ const Dash = (() => {
     const ROLE = { recommended: "Recommended", safer: "Safer", growth: "More growth", alternative: "Different approach" };
     badges.push(`<span class="badge ${o.recommended ? "rec" : "role"}">${ROLE[o.role] || (o.recommended ? "Recommended" : "Option")}</span>`);
     if (o.risk_level != null) badges.push(`<span class="badge lvl">Risk ${o.risk_level.toFixed(1)}</span>`);
+    const seek = V.state.goal_seek;
+    if (o.role === "growth" && seek && seek.growth_status)
+      badges.push(`<span class="badge role">${seek.growth_status === "reaches_goal" ? "Reaches your goal" : "Closest to your goal"}</span>`);
     if (o.needs_confirmation) badges.push(`<span class="badge warn">${Icon("alert")}Needs your OK</span>`);
     else if (!o.within_limits) badges.push(`<span class="badge warn">${Icon("alert")}Above your loss limit</span>`);
     const b = o.benchmark;
