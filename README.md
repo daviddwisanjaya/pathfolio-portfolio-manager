@@ -1,6 +1,6 @@
 # Pathfolio Portfolio Manager
 
-A web app that turns a 19-question questionnaire into three stock and ETF portfolios built for one investor's goal. Simple enough for beginners, with the engine a portfolio manager would build underneath: Black-Litterman returns, constrained optimization, stress tests and Monte Carlo projections.
+A web app that turns a 19-question questionnaire into three stock and ETF portfolios built for one investor's goal. Built with the engine a portfolio manager would build underneath: market-based return estimates (Black-Litterman), rule-based portfolio building (constrained optimization), stress tests and thousands of simulated futures (Monte Carlo).
 
 ## Demo
 
@@ -11,7 +11,7 @@ A web app that turns a 19-question questionnaire into three stock and ETF portfo
 ## What It Does
 
 - **Questionnaire** — 19 plain-English questions about goal, timeline, finances and risk comfort
-- **Goal-seeking risk level** — finds the lowest risk that still reaches the goal; if the goal is out of reach, the More growth option takes the risk needed to reach it (or gets as close as the investor can afford), with their OK
+- **Goal-based risk** — takes only as much risk as your goal needs. If your goal needs more risk than you're comfortable with, the *More growth* option shows it
 - **Three options** — Safer, Recommended and More growth, each with its chance of reaching the goal
 - **Index benchmark** — compares every option with simple low-cost index funds
 - **Planning loop** — change savings, time or goal and see the impact instantly
@@ -26,27 +26,27 @@ A web app that turns a 19-question questionnaire into three stock and ETF portfo
 Questionnaire answers
     │
     ▼
-profile.py          ← risk score = min(capacity, tolerance), capped by the stated max loss
+profile.py          ← your risk limit: the lower of "what you can afford" and "what you're comfortable with"
     │
     ▼
-estimates.py        ← weekly returns since 2007, shrunk + crisis-blended covariance, Black-Litterman views
+estimates.py        ← market history since 2007 -> how risky each investment is, and its expected return
     │
     ▼
-recommender.py      ← goal seek: 3-loop bisection, down for the lowest level that reaches the goal, or up to capacity if it can't
+recommender.py      ← goal seek: finds the lowest risk level that still reaches your goal (3 search rounds)
     │
-    ├─ strategies.py → optimizer.py   (9 templates, cvxpy with sector / region / fund / company caps)
-    ├─ safer option        (−1.5 levels)
-    ├─ recommended option  (goal-seeking level)
-    └─ growth option       (+1.5 levels, or the level the goal needs; never above capacity)
-    │
-    ▼
-analytics.py / simulation.py   ← stress tests, block-bootstrap Monte Carlo
+    ├─ strategies.py → optimizer.py   (9 portfolio styles, built within sector / region / fund / company caps)
+    ├─ safer option        (1.5 risk levels lower)
+    ├─ recommended option  (the level that reaches your goal with the least risk)
+    └─ growth option       (1.5 levels higher, or the level the goal needs but never above what you can afford)
     │
     ▼
-planning.py         ← goal check, suggestions, what-if
+analytics.py / simulation.py   ← stress tests and 10,000 simulated futures
     │
     ▼
-webapp/             ← stateless JSON API + vanilla JS UI (Vercel serverless)
+planning.py         ← goal check and suggestions
+    │
+    ▼
+webapp/             ← web API + plain JavaScript UI (Vercel serverless)
 ```
 
 Full method and assumptions: [docs/METHODOLOGY.md](docs/METHODOLOGY.md)
@@ -79,7 +79,6 @@ Canada and international names are US-listed only (no TSX-only shares: PFIC and 
 | API | Python standard library (`webapp/server.py`), no framework |
 | Frontend | Vanilla JavaScript, no build step |
 | Hosting | Vercel (Python serverless) |
-
 
 ---
 
