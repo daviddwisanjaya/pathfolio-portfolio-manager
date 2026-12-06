@@ -1,6 +1,6 @@
 # Pathfolio Portfolio Manager
 
-A web app that turns a 19-question questionnaire into three stock and ETF portfolios built for one investor's goal. Simple enough for beginners, with the engine a portfolio manager would build underneath: Black-Litterman returns, constrained optimization, stress tests and Monte Carlo projections. No LLM anywhere in the engine.
+A web app that turns a 19-question questionnaire into three stock and ETF portfolios built for one investor's goal. Built with the engine a portfolio manager would build underneath: market-based return estimates (Black-Litterman), rule-based portfolio building (constrained optimization), stress tests and thousands of simulated futures (Monte Carlo).
 
 ## Demo
 
@@ -11,7 +11,7 @@ A web app that turns a 19-question questionnaire into three stock and ETF portfo
 ## What It Does
 
 - **Questionnaire** — 19 plain-English questions about goal, timeline, finances and risk comfort
-- **Goal-seeking risk level** — finds the lowest risk that still reaches the goal; if the goal is out of reach, the More growth option takes the risk needed to reach it (or gets as close as the investor can afford), with their OK
+- **Goal-based risk** — takes only as much risk as your goal needs. If your goal needs more risk than you're comfortable with, the *More growth* option shows it
 - **Three options** — Safer, Recommended and More growth, each with its chance of reaching the goal
 - **Index benchmark** — compares every option with simple low-cost index funds
 - **Planning loop** — change savings, time or goal and see the impact instantly
@@ -26,32 +26,28 @@ A web app that turns a 19-question questionnaire into three stock and ETF portfo
 Questionnaire answers
     │
     ▼
-profile.py          ← risk score = min(capacity, tolerance), capped by the stated max loss
+profile.py          ← your risk limit: the lower of "what you can afford" and "what you're comfortable with"
     │
     ▼
-estimates.py        ← weekly returns since 2007, shrunk + crisis-blended covariance, Black-Litterman views
+estimates.py        ← market history since 2007 -> how risky each investment is, and its expected return
     │
     ▼
-recommender.py      ← goal seek: 3-loop bisection, down for the lowest level that reaches the goal, or up to capacity if it can't
+recommender.py      ← goal seek: finds the lowest risk level that still reaches your goal (3 search rounds)
     │
-    ├─ strategies.py → optimizer.py   (9 templates, cvxpy with sector / region / fund / company caps)
-    ├─ safer option        (−1.5 levels)
-    ├─ recommended option  (goal-seeking level)
-    └─ growth option       (+1.5 levels, or the level the goal needs; never above capacity)
-    │
-    ▼
-analytics.py / simulation.py   ← stress tests, block-bootstrap Monte Carlo
+    ├─ strategies.py → optimizer.py   (9 portfolio styles, built within sector / region / fund / company caps)
+    ├─ safer option        (1.5 risk levels lower)
+    ├─ recommended option  (the level that reaches your goal with the least risk)
+    └─ growth option       (1.5 levels higher, or the level the goal needs but never above what you can afford)
     │
     ▼
-planning.py         ← goal check, suggestions, what-if
+analytics.py / simulation.py   ← stress tests and 10,000 simulated futures
     │
     ▼
-webapp/             ← stateless JSON API + vanilla JS UI (Vercel serverless)
+planning.py         ← goal check and suggestions
+    │
+    ▼
+webapp/             ← web API + plain JavaScript UI (Vercel serverless)
 ```
-
-The browser keeps the plan in localStorage (a versioned token with answers, chosen option and weights) and sends it with every request; the server validates it and recomputes every number. No sessions, no database. On Vercel the engine reads frozen market data from `snapshot/`.
-
-**Why 3 goal-seek loops:** each loop halves the search window (2.0 → 0.24 risk levels after 3). In `out/loop_convergence.md` the gap to the target chance shrinks from +1.5 pts (1 loop) to +1.0 (3 loops) and flattens at +0.7 from 5 loops, while each loop costs ~5.6 s.
 
 Full method and assumptions: [docs/METHODOLOGY.md](docs/METHODOLOGY.md)
 
@@ -86,24 +82,6 @@ Canada and international names are US-listed only (no TSX-only shares: PFIC and 
 
 ---
 
-## Test Profiles
-
-| Profile | Expected behavior |
-|---|---|
-| `profiles/demo_sample.json` | Balanced investor: Safer / Recommended / Growth menu, goal check with suggestions |
-| `profiles/cautious_retiree.json` | Lowest risk level (0.5, ~8% equity): no room for a safer side, so an alternative strategy fills that slot; growth option needs confirmation |
-| `profiles/aggressive_expert.json` | Risk ~9.2 (~89% equity): safer option at ~7.7, growth option at 10 needs confirmation |
-
-```bash
-.venv/Scripts/python -m portfolio_engine recommend --profile profiles/demo_sample.json
-.venv/Scripts/python tests/test_web_api.py                                  # web API end to end
-.venv/Scripts/python tests/sweep_test.py --n 300 --workers 6 --plan-n 24    # ~14 min, writes out/sweep_report.md
-```
-
-Latest sweep (432 profiles, 1,296 portfolios, 24 planning sessions): 0 crashes, 0 cliffs, 0 monotonicity violations, 0 recommended options breaking a limit.
-
----
-
 ## Project Structure
 
 ```
@@ -132,16 +110,6 @@ pathfolio-portfolio-manager/
 ├── tests/                   # Web API test, sweep test, loop-convergence experiment
 ├── docs/                    # Methodology and deploy steps
 └── vercel.json
-```
-
----
-
-## Run Locally
-
-```bash
-python -m venv .venv
-.venv/Scripts/pip install -r requirements-dev.txt
-.venv/Scripts/python -m webapp        # http://127.0.0.1:8765
 ```
 
 ---
